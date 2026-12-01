@@ -1,0 +1,413 @@
+import React, { useState } from 'react';
+import { X, UserPlus, Trash2, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { apiFetch } from '../api/client.js';
+import { calculateAgeClientPreview, formatMoney } from '../utils/formatters.js';
+
+function createEmptyGuest() {
+  return { dni: '', first_name: '', last_name: '', birth_date: '', autocompleted: false };
+}
+
+export default function CheckInModal({
+  room,
+  activeShift,
+  serverNowMs,
+  onClose,
+  onSuccess,
+  onNeedOpenShift,
+}) {
+  const [modality, setModality] = useState('HORAS');
+  const [quantity, setQuantity] = useState(3);
+  const [paymentMethod, setPaymentMethod] = useState('EFECTIVO');
+  const [guests, setGuests] = useState([createEmptyGuest()]);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const maxCapacity = room.max_capacity;
+  const unitRate = modality === 'HORAS' ? room.hourly_rate : room.daily_rate;
+  const subtotal = Math.max(0, Number(quantity || 0)) * Number(unitRate);
+
+  async function handleDniChange(index, rawValue) {
+    const clean = rawValue.replace(/\D/g, '').slice(0, 8);
+    setGuests((prev) =>
+      prev.map((g, i) => (i === index ? { ...g, dni: clean, autocompleted: false } : g))
+    );
+
+    // HU-3.4: Autocompletado automático al completar 8 dígitos
+    if (clean.length === 8) {
+      try {
+        const res = await apiFetch(`/api/guests/by-dni/${clean}`);
+        if (res.found && res.guest) {
+          setGuests((prev) =>
+            prev.map((g, i) =>
+              i === index && g.dni === clean
+                ? {
+                    ...g,
+                    first_name: res.guest.first_name,
+                    last_name: res.guest.last_name,
+                    birth_date: res.guest.birth_date,
+                    autocompleted: true,
+                  }
+                : g
+            )
+          );
+        }
+      } catch {
+        // Silencioso si no hay coincidencia o error transitorio
+      }
+    }
+  }
+
+  function updateGuestField(index, field, value) {
+    setGuests((prev) => prev.map((g, i) => (i === index ? { ...g, [field]: value } : g)));
+  }
+
+  function addGuestSlot() {
+    if (guests.length >= maxCapacity) return;
+    setGuests((prev) => [...prev, createEmptyGuest()]);
+  }
+
+  function removeGuestSlot(index) {
+    if (index === 0) return;
+    setGuests((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  const hasUnderage = guests.some((g) => {
+    const age = calculateAgeClientPreview(g.birth_date, serverNowMs);
+    return age !== null && age < 18;
+  });
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+
+    if (!activeShift) {
+      setError('Debe abrir caja antes de registrar un Check-in.');
+      return;
+    }
+
+    if (guests.length > maxCapacity) {
+      setError(`Error de incongruencia habitacional: máximo ${maxCapacity} ocupante(s).`);
+      return;
+    }
+
+    const dnis = new Set();
+    for (let i = 0; i < guests.length; i += 1) {
+      const g = guests[i];
+      const label = i === 0 ? 'titular' : `acompañante #${i}`;
+      if (!/^\d{8}$/.test(g.dni)) {
+        setError(`El DNI del ${label} debe tener exactamente 8 dígitos numéricos.`);
+        return;
+      }
+      if (dnis.has(g.dni)) {
+        setError(`El DNI ${g.dni} está duplicado en este Check-in.`);
+        return;
+      }
+      dnis.add(g.dni);
+
+      if (!g.first_name.trim() || !g.last_name.trim() || !g.birth_date) {
+        setError(`Complete nombres, apellidos y fecha de nacimiento del ${label}.`);
+        return;
+      }
+
+      const age = calculateAgeClientPreview(g.birth_date, serverNowMs);
+      if (age !== null && age < 18) {
+        setError(
+          `BLOQUEO LEGAL: El ${label} (${age} años) es menor de edad. No se permite el Check-in.`
+        );
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await apiFetch('/api/stays/checkin', {
+        method: 'POST',
+        body: {
+          room_id: room.id,
+          modality,
+          quantity: Number(quantity),
+          payment_method: paymentMethod,
+          guests: guests.map(({ dni, first_name, last_name, birth_date }) => ({
+            dni,
+            first_name: first_name.trim(),
+            last_name: last_name.trim(),
+            birth_date,
+          })),
+        },
+      });
+      onSuccess(res.stay);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal">
+        <div className="modal-header">
+          <div>
+            <h2>
+              Check-in — Habitación {room.room_number} ({room.category})
+            </h2>
+            <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+              Piso {room.floor} · Candado de capacidad estricta: máximo {maxCapacity} persona(s)
+            </div>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', flex: 1 }}>
+          <div className="modal-body">
+            {!activeShift && (
+              <div className="alert-box alert-error" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <ShieldAlert size={18} />
+                  <span>
+                    <strong>Caja cerrada:</strong> debe realizar la Apertura de Caja antes de registrar ingresos.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => {
+                    onClose();
+                    onNeedOpenShift();
+                  }}
+                >
+                  Abrir Caja
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <div className="alert-box alert-error">
+                <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Modalidad y Cobro Inicial (HU-4.1) */}
+            <div style={{ marginBottom: '1.1rem' }}>
+              <h3 style={{ fontSize: '0.9rem', marginBottom: '0.6rem', color: '#1e293b' }}>
+                1. Modalidad de Estadía y Pago Inicial
+              </h3>
+              <div className="form-grid-3">
+                <div className="form-field">
+                  <label>Modalidad *</label>
+                  <select
+                    value={modality}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setModality(next);
+                      setQuantity(next === 'HORAS' ? 3 : 1);
+                    }}
+                  >
+                    <option value="HORAS">Por Horas ({formatMoney(room.hourly_rate)}/h)</option>
+                    <option value="DIAS">Por Días ({formatMoney(room.daily_rate)}/día)</option>
+                  </select>
+                </div>
+
+                <div className="form-field">
+                  <label>{modality === 'HORAS' ? 'Cantidad de Horas *' : 'Cantidad de Días *'}</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={modality === 'HORAS' ? 24 : 60}
+                    step="1"
+                    value={quantity}
+                    onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value || '1', 10)))}
+                    required
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label>Método de Pago Inicial *</label>
+                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                    <option value="EFECTIVO">Efectivo</option>
+                    <option value="YAPE_PLIN">Yape / Plin</option>
+                    <option value="TARJETA">Tarjeta</option>
+                  </select>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: '0.75rem',
+                  padding: '0.75rem 1rem',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: '10px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span style={{ fontSize: '0.86rem', color: '#1e3a8a' }}>
+                  Subtotal a cobrar ({quantity} {modality === 'HORAS' ? 'hora(s)' : 'día(s)'} ×{' '}
+                  {formatMoney(unitRate)}):
+                </span>
+                <strong style={{ fontSize: '1.2rem', color: '#1e40af' }}>{formatMoney(subtotal)}</strong>
+              </div>
+            </div>
+
+            {/* Registro de Huéspedes con Candado de Capacidad (HU-3.1, HU-3.2, HU-3.3, HU-3.4) */}
+            <div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '0.6rem',
+                }}
+              >
+                <h3 style={{ fontSize: '0.9rem', color: '#1e293b' }}>
+                  2. Huéspedes ({guests.length} / {maxCapacity} permitido
+                  {maxCapacity > 1 ? 's' : ''})
+                </h3>
+                {guests.length < maxCapacity ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={addGuestSlot}
+                  >
+                    <UserPlus size={14} /> Agregar Acompañante
+                  </button>
+                ) : (
+                  <span style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: 600 }}>
+                    Aforo máximo alcanzado ({room.category}: {maxCapacity})
+                  </span>
+                )}
+              </div>
+
+              {guests.map((guest, idx) => {
+                const age = calculateAgeClientPreview(guest.birth_date, serverNowMs);
+                const isMinor = age !== null && age < 18;
+                return (
+                  <div className="guest-slot" key={idx}>
+                    <div className="guest-slot-header">
+                      <strong style={{ fontSize: '0.84rem' }}>
+                        {idx === 0 ? 'Huésped Titular (Obligatorio)' : `Acompañante #${idx}`}
+                      </strong>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        {guest.autocompleted && (
+                          <span
+                            style={{
+                              fontSize: '0.74rem',
+                              color: '#059669',
+                              fontWeight: 600,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem',
+                            }}
+                          >
+                            <CheckCircle2 size={13} /> Cliente frecuente autocompletado
+                          </span>
+                        )}
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => removeGuestSlot(idx)}
+                            style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                          >
+                            <Trash2 size={13} /> Quitar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="form-grid">
+                      <div className="form-field">
+                        <label>DNI (8 dígitos exactos) *</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={8}
+                          placeholder="Ej. 72345678"
+                          value={guest.dni}
+                          onChange={(e) => handleDniChange(idx, e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>
+                          Fecha de Nacimiento *{' '}
+                          {age !== null && (
+                            <span style={{ color: isMinor ? '#dc2626' : '#059669' }}>
+                              ({age} años)
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          type="date"
+                          value={guest.birth_date}
+                          onChange={(e) => updateGuestField(idx, 'birth_date', e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Nombres *</label>
+                        <input
+                          type="text"
+                          placeholder="Nombres completos"
+                          value={guest.first_name}
+                          onChange={(e) => updateGuestField(idx, 'first_name', e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Apellidos *</label>
+                        <input
+                          type="text"
+                          placeholder="Apellidos completos"
+                          value={guest.last_name}
+                          onChange={(e) => updateGuestField(idx, 'last_name', e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    {isMinor && (
+                      <div className="alert-box alert-error" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
+                        <AlertTriangle size={16} />
+                        <span>
+                          <strong>Bloqueo de mayoría de edad:</strong> Menor de 18 años detectado ({age}{' '}
+                          años). El sistema impide registrar menores de edad.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                Tip de prueba (clientes frecuentes precargados): DNI <code>72345678</code>,{' '}
+                <code>45678912</code> o <code>70112233</code>.
+              </div>
+            </div>
+          </div>
+
+          <div className="modal-footer">
+            <button type="button" className="btn btn-outline" onClick={onClose}>
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="btn btn-success"
+              disabled={submitting || !activeShift || hasUnderage}
+            >
+              {submitting ? 'Registrando...' : `Confirmar Check-in (${formatMoney(subtotal)})`}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

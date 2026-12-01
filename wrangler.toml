@@ -1,0 +1,18 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "sistema-hotel-pms"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "frontend/dist"
+
+# Variables públicas no sensibles (para producción configure JWT_SECRET como Secret en Cloudflare Pages)
+[vars]
+JWT_EXPIRES_IN = "12h"
+TIMEZONE = "America/Lima"
+
+# Base de datos Cloudflare D1
+# 1) Crear base de datos: npx wrangler d1 create sistema-hotel-pms-db
+# 2) Reemplazar database_id con el UUID devuelto por Cloudflare
+# 3) Cargar esquema: npx wrangler d1 execute sistema-hotel-pms-db --remote --file=./schema.sql
+[[d1_databases]]
+binding = "DB"
+database_name = "sistema-hotel-pms-db"
+database_id = "48aa5d17-758c-4c8f-bfc5-cf8b0da2cb79"

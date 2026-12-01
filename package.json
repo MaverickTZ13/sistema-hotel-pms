@@ -1,14 +1,20 @@
 {
   "name": "sistema-hotel-pms",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Sistema Web de Gestión Hotelera con Control Operativo y Antifraude",
+  "type": "module",
+  "description": "Sistema Web de Gestión Hotelera con Control Operativo y Antifraude (Cloudflare Pages + Functions + D1)",
   "scripts": {
-    "install:all": "npm --prefix backend install && npm --prefix frontend install",
-    "dev:backend": "npm --prefix backend run dev",
-    "dev:frontend": "npm --prefix frontend run dev",
+    "install:all": "npm --prefix frontend install",
     "build": "npm --prefix frontend run build",
-    "start": "npm --prefix backend start",
-    "test": "npm --prefix backend test"
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:pages": "npx wrangler pages dev frontend/dist",
+    "db:init:local": "npx wrangler d1 execute sistema-hotel-pms-db --local --file=./schema.sql",
+    "db:init:remote": "npx wrangler d1 execute sistema-hotel-pms-db --remote --file=./schema.sql",
+    "deploy": "npm run build && npx wrangler pages deploy frontend/dist",
+    "test": "node --test tests/api.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
   }
 }

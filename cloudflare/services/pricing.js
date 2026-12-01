@@ -1,15 +1,15 @@
-import { CONFIG } from '../config.js';
+import { DEFAULTS } from '../config.js';
 
 /**
- * Obtiene los valores actuales de configuración del hotel desde SQLite.
+ * Obtiene los valores actuales de configuración del hotel desde Cloudflare D1.
  */
-export function getHotelSettings(db) {
-  const rows = db.prepare('SELECT key, value FROM settings').all();
-  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+export async function getHotelSettings(db) {
+  const { results } = await db.prepare('SELECT key, value FROM settings').all();
+  const map = Object.fromEntries((results || []).map((r) => [r.key, r.value]));
   return {
     hotel_name: map.hotel_name || 'Hotel Pacífico Real',
-    cutoff_time: map.cutoff_time || CONFIG.DEFAULT_CUTOFF_TIME,
-    tolerance_minutes: Number(map.tolerance_minutes ?? CONFIG.DEFAULT_TOLERANCE_MINUTES),
+    cutoff_time: map.cutoff_time || DEFAULTS.DEFAULT_CUTOFF_TIME,
+    tolerance_minutes: Number(map.tolerance_minutes ?? DEFAULTS.DEFAULT_TOLERANCE_MINUTES),
   };
 }
 
@@ -17,7 +17,7 @@ export function getHotelSettings(db) {
  * Convierte un Date UTC a componentes calendario en zona horaria Perú (UTC-5).
  */
 export function getPeruDateParts(date = new Date()) {
-  const peruMs = date.getTime() + CONFIG.TIMEZONE_OFFSET_MINUTES * 60 * 1000;
+  const peruMs = date.getTime() + DEFAULTS.TIMEZONE_OFFSET_MINUTES * 60 * 1000;
   const d = new Date(peruMs);
   return {
     year: d.getUTCFullYear(),
@@ -59,7 +59,12 @@ export function calculateAgeServerSide(birthDateStr, now = new Date()) {
  * - HORAS: checkInAt + quantity horas exactas.
  * - DIAS: (fecha Perú de checkIn + quantity días) a la hora de corte configurada (ej. 12:00 PM Perú).
  */
-export function calculateExpectedCheckOut({ modality, quantity, checkInDate = new Date(), cutoffTime = '12:00' }) {
+export function calculateExpectedCheckOut({
+  modality,
+  quantity,
+  checkInDate = new Date(),
+  cutoffTime = '12:00',
+}) {
   if (modality === 'HORAS') {
     return new Date(checkInDate.getTime() + quantity * 60 * 60 * 1000);
   }
@@ -72,7 +77,7 @@ export function calculateExpectedCheckOut({ modality, quantity, checkInDate = ne
   // Construimos la fecha local Perú + quantity días a la hora de corte, y convertimos a UTC sumando 5 horas
   const targetUtcMs =
     Date.UTC(peruParts.year, peruParts.month - 1, peruParts.day + quantity, cutHour, cutMin, 0, 0) -
-    CONFIG.TIMEZONE_OFFSET_MINUTES * 60 * 1000;
+    DEFAULTS.TIMEZONE_OFFSET_MINUTES * 60 * 1000;
 
   return new Date(targetUtcMs);
 }

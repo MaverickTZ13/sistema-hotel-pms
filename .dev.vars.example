@@ -1,0 +1,5 @@
+# Copia este archivo como .dev.vars para desarrollo local con `wrangler pages dev`
+# En producción, agrega JWT_SECRET como variable secreta en Cloudflare Pages:
+#   Dashboard -> Workers & Pages -> sistema-hotel-pms -> Settings -> Variables and Secrets
+JWT_SECRET=cambia-esta-clave-por-una-secreta-larga-y-aleatoria-en-produccion
+JWT_EXPIRES_IN=12h

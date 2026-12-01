@@ -1,40 +1,131 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { createApp } from '../src/server.js';
-import { closeDatabase, getDb } from '../src/db/database.js';
+import { onRequest } from '../functions/api/[[path]].js';
 
-let server;
-let baseUrl;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SCHEMA_PATH = path.join(__dirname, '..', 'schema.sql');
+
+/**
+ * Adaptador ligero compatible con la API de Cloudflare D1 sobre node:sqlite (:memory:)
+ * para probar exactamente las Cloudflare Pages Functions y schema.sql en local.
+ */
+function createD1Adapter(sqliteDb) {
+  function executeStatement(sql, params) {
+    const stmt = sqliteDb.prepare(sql);
+    const trimmed = sql.trimStart().toUpperCase();
+    const isRead = trimmed.startsWith('SELECT') || trimmed.startsWith('WITH') || trimmed.startsWith('PRAGMA');
+    if (isRead) {
+      const results = stmt.all(...params);
+      return { success: true, results, meta: { changes: 0, last_row_id: 0 } };
+    }
+    const info = stmt.run(...params);
+    return {
+      success: true,
+      results: [],
+      meta: {
+        changes: Number(info.changes ?? 0),
+        last_row_id: Number(info.lastInsertRowid ?? 0),
+      },
+    };
+  }
+
+  function makePrepared(sql, params = []) {
+    return {
+      _sql: sql,
+      _params: params,
+      bind(...values) {
+        return makePrepared(sql, values);
+      },
+      async first(colName) {
+        const row = sqliteDb.prepare(sql).get(...params);
+        if (!row) return null;
+        return colName ? row[colName] : row;
+      },
+      async all() {
+        return executeStatement(sql, params);
+      },
+      async run() {
+        return executeStatement(sql, params);
+      },
+    };
+  }
+
+  return {
+    prepare(sql) {
+      return makePrepared(sql);
+    },
+    async batch(statements) {
+      sqliteDb.exec('BEGIN IMMEDIATE');
+      try {
+        const results = statements.map((st) => executeStatement(st._sql, st._params));
+        sqliteDb.exec('COMMIT');
+        return results;
+      } catch (err) {
+        try {
+          sqliteDb.exec('ROLLBACK');
+        } catch {
+          // ignore rollback error
+        }
+        throw err;
+      }
+    },
+  };
+}
+
+let sqliteDb;
+let env;
 let adminToken;
 let recepToken;
 
-async function api(path, { method = 'GET', token = null, body = null } = {}) {
+async function api(routePath, { method = 'GET', token = null, body = null } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`${baseUrl}${path}`, {
+
+  const request = new Request(`https://hotel-pms.pages.dev${routePath}`, {
     method,
     headers,
-    body: body ? JSON.stringify(body) : undefined,
+    body: body !== null ? JSON.stringify(body) : undefined,
   });
+
+  const res = await onRequest({ request, env });
   const data = await res.json().catch(() => ({}));
   return { status: res.status, data, headers: res.headers };
 }
 
-before(async () => {
-  const app = createApp({ dbPath: ':memory:' });
-  server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const addr = server.address();
-  baseUrl = `http://127.0.0.1:${addr.port}`;
+before(() => {
+  sqliteDb = new DatabaseSync(':memory:');
+  sqliteDb.exec('PRAGMA foreign_keys = ON;');
+  const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
+  sqliteDb.exec(schemaSql);
+
+  env = {
+    DB: createD1Adapter(sqliteDb),
+    JWT_SECRET: 'test-cloudflare-pages-secret-key',
+    JWT_EXPIRES_IN: '12h',
+  };
 });
 
-after(async () => {
-  await new Promise((resolve) => server.close(resolve));
-  closeDatabase();
+after(() => {
+  if (sqliteDb) {
+    sqliteDb.close();
+  }
 });
 
-describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', () => {
+describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — Validación integral de 19 HUs', () => {
+  it('Health check responde con X-Server-Time y runtime de Cloudflare', async () => {
+    const res = await api('/api/health');
+    assert.equal(res.status, 200);
+    assert.equal(res.data.status, 'ok');
+    assert.equal(res.data.runtime, 'cloudflare-pages-functions');
+    assert.equal(res.data.database, 'cloudflare-d1');
+    assert.ok(res.headers.get('X-Server-Time'));
+  });
+
   it('HU-1.1: Bloquea rutas sin sesión y muestra error genérico en login inválido', async () => {
     const unauth = await api('/api/rooms');
     assert.equal(unauth.status, 401);
@@ -68,7 +159,7 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     recepToken = recepLogin.data.token;
   });
 
-  it('HU-1.2: Solo Admin puede consultar bitácora y BD bloquea UPDATE/DELETE antifraude', async () => {
+  it('HU-1.2: Solo Admin puede consultar bitácora y triggers D1 bloquean UPDATE/DELETE antifraude', async () => {
     const forbidden = await api('/api/audit', { token: recepToken });
     assert.equal(forbidden.status, 403);
 
@@ -76,18 +167,15 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(allowed.status, 200);
     assert.ok(allowed.data.logs.length >= 2);
 
-    // Verificar inmutabilidad a nivel SQLite
-    const db = getDb();
     assert.throws(() => {
-      db.prepare('DELETE FROM audit_logs').run();
+      sqliteDb.prepare('DELETE FROM audit_logs').run();
     }, /No se permite eliminar registros de auditoría/);
     assert.throws(() => {
-      db.prepare("UPDATE audit_logs SET details = 'alterado'").run();
+      sqliteDb.prepare("UPDATE audit_logs SET details = 'alterado'").run();
     }, /inmutable/);
   });
 
   it('HU-2.1, HU-2.2, HU-2.3: CRUD habitaciones, tarifario dual obligatorio y capacidad fija inmutable', async () => {
-    // Recepcionista no puede crear habitaciones
     const forbidden = await api('/api/rooms', {
       method: 'POST',
       token: recepToken,
@@ -95,7 +183,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     });
     assert.equal(forbidden.status, 403);
 
-    // Rechaza tarifa <= 0 o faltante
     const badRate = await api('/api/rooms', {
       method: 'POST',
       token: adminToken,
@@ -103,7 +190,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     });
     assert.equal(badRate.status, 400);
 
-    // Crea habitación intentando manipular max_capacity -> backend impone capacidad fija (Matrimonial = 2)
     const created = await api('/api/rooms', {
       method: 'POST',
       token: adminToken,
@@ -119,7 +205,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(created.status, 201);
     assert.equal(created.data.room.max_capacity, 2);
 
-    // Rechaza número duplicado
     const dup = await api('/api/rooms', {
       method: 'POST',
       token: adminToken,
@@ -146,7 +231,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(blocked.status, 409);
     assert.equal(blocked.data.code, 'CASH_SHIFT_REQUIRED');
 
-    // Abrir caja
     const opened = await api('/api/cash-shifts/open', {
       method: 'POST',
       token: recepToken,
@@ -157,7 +241,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
   });
 
   it('HU-3.1, HU-3.2, HU-3.3, HU-3.4: DNI 8 dígitos, bloqueo menores de 18, candado de capacidad y autocompletado', async () => {
-    // Autocompletado cliente frecuente (HU-3.4)
     const lookup = await api('/api/guests/by-dni/72345678', { token: recepToken });
     assert.equal(lookup.status, 200);
     assert.equal(lookup.data.found, true);
@@ -166,7 +249,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     const roomsRes = await api('/api/rooms', { token: recepToken });
     const roomMatrimonial = roomsRes.data.rooms.find((r) => r.room_number === '201');
 
-    // HU-3.1: DNI inválido (<8 dígitos)
     const badDni = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -180,7 +262,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     });
     assert.equal(badDni.status, 400);
 
-    // HU-3.2: Menor de 18 años bloqueado con fecha del servidor
     const underageYear = new Date().getUTCFullYear() - 16;
     const underage = await api('/api/stays/checkin', {
       method: 'POST',
@@ -196,7 +277,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(underage.status, 400);
     assert.equal(underage.data.code, 'UNDERAGE_BLOCKED');
 
-    // HU-3.3: 3 DNIs en Matrimonial (máx 2) -> incongruencia habitacional
     const mismatch = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -215,7 +295,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(mismatch.status, 400);
     assert.equal(mismatch.data.code, 'CAPACITY_MISMATCH');
 
-    // HU-3.1: DNI duplicado en el mismo Check-in
     const dupDni = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -237,7 +316,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     const roomsRes = await api('/api/rooms', { token: recepToken });
     const room201 = roomsRes.data.rooms.find((r) => r.room_number === '201'); // S/ 28/h, S/ 120/día
 
-    // Check-in por 2 horas = S/ 56 vía EFECTIVO
     const checkIn = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -256,7 +334,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     const stayId = checkIn.data.stay.id;
     assert.equal(checkIn.data.stay.base_amount, 56);
 
-    // HU-2.1: No se puede desactivar mientras esté Ocupada
     const deactivateOccupied = await api(`/api/rooms/${room201.id}/active`, {
       method: 'PATCH',
       token: adminToken,
@@ -264,7 +341,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     });
     assert.equal(deactivateOccupied.status, 409);
 
-    // HU-4.4: Upgrade de Por Horas a Por Día (120 - 56 = 64 diferencial vía YAPE_PLIN)
     const upgrade = await api(`/api/stays/${stayId}/upgrade`, {
       method: 'POST',
       token: recepToken,
@@ -275,16 +351,14 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(upgrade.data.stay.modality, 'DIAS');
     assert.equal(upgrade.data.stay.upgraded_from_hours, 1);
 
-    // HU-5.2: Simular vencimiento de 40 minutos (> 15 min de tolerancia -> 1 hora extra = S/ 28)
-    const db = getDb();
+    // Simular vencimiento de 40 minutos (> 15 min de tolerancia -> 1 hora extra = S/ 28)
     const pastIso = new Date(Date.now() - 40 * 60 * 1000).toISOString();
-    db.prepare('UPDATE stays SET expected_check_out_at = ? WHERE id = ?').run(pastIso, stayId);
+    sqliteDb.prepare('UPDATE stays SET expected_check_out_at = ? WHERE id = ?').run(pastIso, stayId);
 
     const preview = await api(`/api/stays/${stayId}`, { token: recepToken });
     assert.equal(preview.data.stay.penalty.extraHours, 1);
     assert.equal(preview.data.stay.penalty.overtimeAmount, 28);
 
-    // HU-5.3: Check-out pagando penalidad con TARJETA -> habitación pasa a EN_LIMPIEZA
     const checkout = await api(`/api/stays/${stayId}/checkout`, {
       method: 'POST',
       token: recepToken,
@@ -296,7 +370,17 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(checkout.data.ticket.overtime_amount, 28);
     assert.equal(checkout.data.ticket.total_paid, 148);
 
-    // HU-2.4: No permite Check-in en estado EN_LIMPIEZA
+    // Triggers antifraude en payments y stays
+    assert.throws(() => {
+      sqliteDb.prepare('UPDATE payments SET amount = 1').run();
+    }, /inmutable/);
+    assert.throws(() => {
+      sqliteDb.prepare('DELETE FROM payments').run();
+    }, /No se permite eliminar registros de ingresos/);
+    assert.throws(() => {
+      sqliteDb.prepare('DELETE FROM stays').run();
+    }, /No se permite eliminar estadías/);
+
     const blockedCleaning = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -310,7 +394,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     });
     assert.equal(blockedCleaning.status, 409);
 
-    // HU-2.4: Confirmación manual En Limpieza -> Disponible
     const ready = await api(`/api/rooms/${room201.id}/mark-available`, {
       method: 'POST',
       token: recepToken,
@@ -318,7 +401,6 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(ready.status, 200);
     assert.equal(ready.data.room.status, 'DISPONIBLE');
 
-    // HU-1.3: Cierre de Caja cuadra exactamente por medio de pago y queda inmutable
     const closeShift = await api('/api/cash-shifts/close', {
       method: 'POST',
       token: recepToken,
@@ -332,7 +414,34 @@ describe('Sistema Web de Reserva de Hotel — Validación integral de 19 HUs', (
     assert.equal(closeShift.data.shift.total_general, 148);
 
     assert.throws(() => {
-      db.prepare('UPDATE cash_shifts SET total_efectivo = 0 WHERE id = ?').run(closeShift.data.shift.id);
+      sqliteDb
+        .prepare('UPDATE cash_shifts SET total_efectivo = 0 WHERE id = ?')
+        .run(closeShift.data.shift.id);
     }, /solo lectura/);
+    assert.throws(() => {
+      sqliteDb.prepare('DELETE FROM cash_shifts').run();
+    }, /No se permite eliminar turnos de caja/);
+  });
+
+  it('Admin puede crear usuarios nuevos con PBKDF2 Web Crypto e iniciar sesión con ellos', async () => {
+    const created = await api('/api/auth/users', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        username: 'recepcion3',
+        password: 'NuevaClave123!',
+        full_name: 'Sofía Paredes',
+        role: 'RECEPCIONISTA',
+      },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.user.username, 'recepcion3');
+
+    const loginNew = await api('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'recepcion3', password: 'NuevaClave123!' },
+    });
+    assert.equal(loginNew.status, 200);
+    assert.equal(loginNew.data.user.role, 'RECEPCIONISTA');
   });
 });

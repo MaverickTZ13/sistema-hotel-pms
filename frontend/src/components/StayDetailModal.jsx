@@ -31,7 +31,7 @@ export default function StayDetailModal({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [upgradeMethod, setUpgradeMethod] = useState('EFECTIVO');
-  const [checkoutMethod, setCheckoutMethod] = useState('EFECTIVO');
+  const [checkoutMethod, setCheckoutMethod] = useState('');
   const [busy, setBusy] = useState(false);
 
   const stayId = room.active_stay?.id;
@@ -81,12 +81,16 @@ export default function StayDetailModal({
       setError('Debe abrir caja antes de confirmar el Check-out.');
       return;
     }
+    if (detail?.pending_total > 0 && !checkoutMethod) {
+      setError('Debe seleccionar el método de pago (Efectivo, Yape/Plin o Tarjeta) para cobrar el saldo pendiente.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const res = await apiFetch(`/api/stays/${stayId}/checkout`, {
         method: 'POST',
-        body: { payment_method: checkoutMethod },
+        body: { payment_method: checkoutMethod || undefined },
       });
       onCheckedOut(res);
     } catch (err) {
@@ -319,6 +323,7 @@ export default function StayDetailModal({
                       value={checkoutMethod}
                       onChange={(e) => setCheckoutMethod(e.target.value)}
                     >
+                      <option value="">-- Seleccionar medio de pago --</option>
                       <option value="EFECTIVO">Efectivo</option>
                       <option value="YAPE_PLIN">Yape / Plin</option>
                       <option value="TARJETA">Tarjeta</option>

@@ -150,7 +150,7 @@ export async function handleCreateRoom(request, env) {
     .bind(room_number)
     .first();
   if (dup) {
-    throw new HttpError(409, `Ya existe una habitación registrada con el número ${room_number}.`);
+    throw new HttpError(409, `El número de habitación ya existe (Hab. ${room_number}).`);
   }
 
   const now = new Date().toISOString();
@@ -253,7 +253,7 @@ export async function handleToggleRoomActive(request, env, idParam) {
   if (desiredActive === 0 && existing.status === ROOM_STATUSES.OCUPADA) {
     throw new HttpError(
       409,
-      'No se puede desactivar una habitación mientras su estado sea Ocupada.'
+      'No se puede desactivar una habitación ocupada.'
     );
   }
 

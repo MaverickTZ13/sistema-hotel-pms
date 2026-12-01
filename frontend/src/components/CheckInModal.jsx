@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { X, UserPlus, Trash2, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { apiFetch } from '../api/client.js';
 import { calculateAgeClientPreview, formatMoney } from '../utils/formatters.js';
@@ -16,15 +16,17 @@ export default function CheckInModal({
   onNeedOpenShift,
 }) {
   const [modality, setModality] = useState('HORAS');
-  const [quantity, setQuantity] = useState(3);
+  const [quantity, setQuantity] = useState('3');
   const [paymentMethod, setPaymentMethod] = useState('EFECTIVO');
   const [guests, setGuests] = useState([createEmptyGuest()]);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const maxCapacity = room.max_capacity;
-  const unitRate = modality === 'HORAS' ? room.hourly_rate : room.daily_rate;
-  const subtotal = Math.max(0, Number(quantity || 0)) * Number(unitRate);
+  const parsedQty = Number(quantity);
+  const unitRate = modality === 'HORAS' ? room.hourly_rate : modality === 'DIAS' ? room.daily_rate : 0;
+  const subtotal = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty * Number(unitRate) : 0;
 
   async function handleDniChange(index, rawValue) {
     const clean = rawValue.replace(/\D/g, '').slice(0, 8);
@@ -78,10 +80,22 @@ export default function CheckInModal({
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError('');
 
     if (!activeShift) {
-      setError('Debe abrir caja antes de registrar un Check-in.');
+      setError('Debe abrir caja antes de registrar ingresos.');
+      return;
+    }
+
+    if (!modality || !['HORAS', 'DIAS'].includes(modality)) {
+      setError('Debe seleccionar una modalidad válida (Por Horas o Por Días).');
+      return;
+    }
+
+    const qtyNum = Number(quantity);
+    if (!Number.isInteger(qtyNum) || qtyNum <= 0) {
+      setError('La cantidad de horas o días debe ser un entero mayor a cero.');
       return;
     }
 
@@ -95,11 +109,11 @@ export default function CheckInModal({
       const g = guests[i];
       const label = i === 0 ? 'titular' : `acompañante #${i}`;
       if (!/^\d{8}$/.test(g.dni)) {
-        setError(`El DNI del ${label} debe tener exactamente 8 dígitos numéricos.`);
+        setError('El DNI debe tener exactamente 8 dígitos numéricos.');
         return;
       }
       if (dnis.has(g.dni)) {
-        setError(`El DNI ${g.dni} está duplicado en este Check-in.`);
+        setError('No se puede registrar el mismo DNI dos veces en la misma habitación.');
         return;
       }
       dnis.add(g.dni);
@@ -112,12 +126,13 @@ export default function CheckInModal({
       const age = calculateAgeClientPreview(g.birth_date, serverNowMs);
       if (age !== null && age < 18) {
         setError(
-          `BLOQUEO LEGAL: El ${label} (${age} años) es menor de edad. No se permite el Check-in.`
+          `No se permite el ingreso a menores de 18 años (${label}: ${age} años según fecha del servidor).`
         );
         return;
       }
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await apiFetch('/api/stays/checkin', {
@@ -125,7 +140,7 @@ export default function CheckInModal({
         body: {
           room_id: room.id,
           modality,
-          quantity: Number(quantity),
+          quantity: qtyNum,
           payment_method: paymentMethod,
           guests: guests.map(({ dni, first_name, last_name, birth_date }) => ({
             dni,
@@ -139,6 +154,7 @@ export default function CheckInModal({
     } catch (err) {
       setError(err.message);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -160,14 +176,14 @@ export default function CheckInModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', flex: 1 }}>
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', flex: 1 }}>
           <div className="modal-body">
             {!activeShift && (
               <div className="alert-box alert-error" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                   <ShieldAlert size={18} />
                   <span>
-                    <strong>Caja cerrada:</strong> debe realizar la Apertura de Caja antes de registrar ingresos.
+                    <strong>Caja cerrada:</strong> Debe abrir caja antes de registrar ingresos.
                   </span>
                 </div>
                 <button
@@ -203,23 +219,25 @@ export default function CheckInModal({
                     onChange={(e) => {
                       const next = e.target.value;
                       setModality(next);
-                      setQuantity(next === 'HORAS' ? 3 : 1);
+                      if (next === 'HORAS') setQuantity('3');
+                      else if (next === 'DIAS') setQuantity('1');
                     }}
                   >
+                    <option value="">-- Seleccionar modalidad --</option>
                     <option value="HORAS">Por Horas ({formatMoney(room.hourly_rate)}/h)</option>
                     <option value="DIAS">Por Días ({formatMoney(room.daily_rate)}/día)</option>
                   </select>
                 </div>
 
                 <div className="form-field">
-                  <label>{modality === 'HORAS' ? 'Cantidad de Horas *' : 'Cantidad de Días *'}</label>
+                  <label>{modality === 'DIAS' ? 'Cantidad de Días *' : 'Cantidad de Horas *'}</label>
                   <input
                     type="number"
                     min="1"
-                    max={modality === 'HORAS' ? 24 : 60}
+                    max={modality === 'DIAS' ? 60 : 24}
                     step="1"
                     value={quantity}
-                    onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value || '1', 10)))}
+                    onChange={(e) => setQuantity(e.target.value)}
                     required
                   />
                 </div>
@@ -378,8 +396,8 @@ export default function CheckInModal({
                       <div className="alert-box alert-error" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
                         <AlertTriangle size={16} />
                         <span>
-                          <strong>Bloqueo de mayoría de edad:</strong> Menor de 18 años detectado ({age}{' '}
-                          años). El sistema impide registrar menores de edad.
+                          <strong>Bloqueo de mayoría de edad:</strong> No se permite el ingreso a menores de 18 años ({age}{' '}
+                          años detectados).
                         </span>
                       </div>
                     )}

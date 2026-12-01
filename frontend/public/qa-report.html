@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reporte de Pruebas QA Automatizadas (CP-01 a CP-26) — Sistema Hotel PMS</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --navy: #0f172a;
+      --blue: #1d4ed8;
+      --green: #059669;
+      --green-bg: #ecfdf5;
+      --red: #dc2626;
+      --red-bg: #fef2f2;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --border: #e2e8f0;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--navy);
+      line-height: 1.45;
+      padding: 1.5rem;
+    }
+    .container { max-width: 1420px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #fff;
+      padding: 1.75rem 2rem;
+      border-radius: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+      margin-bottom: 1.25rem;
+    }
+    .hero h1 { font-size: 1.55rem; font-weight: 800; margin-bottom: 0.25rem; }
+    .hero p { color: #cbd5e1; font-size: 0.9rem; }
+    .hero-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 1rem;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-light { background: #ffffff; color: #0f172a; }
+    .btn-light:hover { background: #e2e8f0; }
+    .btn-outline { background: rgba(255,255,255,0.1); color: #fff; border-color: rgba(255,255,255,0.25); }
+    .btn-outline:hover { background: rgba(255,255,255,0.2); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.9rem;
+      margin-bottom: 1.25rem;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.15rem;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi-value { font-size: 1.6rem; font-weight: 800; margin-top: 0.2rem; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 0.15rem; }
+
+    .toolbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.9rem 1.1rem;
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .filter-group { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .chip-btn {
+      padding: 0.42rem 0.8rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: #334155;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    select, input[type="search"] {
+      padding: 0.45rem 0.75rem;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.84rem;
+      background: #fff;
+      color: var(--navy);
+    }
+
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    thead { background: #f8fafc; border-bottom: 2px solid var(--border); }
+    th {
+      text-align: left;
+      padding: 0.8rem 0.75rem;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #475569;
+      white-space: nowrap;
+    }
+    td {
+      padding: 0.8rem 0.75rem;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: top;
+    }
+    tr:hover { background: #f8fafc; }
+    .col-id { white-space: nowrap; color: #1e3a8a; }
+    .col-rf { white-space: nowrap; }
+    code {
+      background: #eff6ff;
+      color: #1d4ed8;
+      padding: 0.15rem 0.4rem;
+      border-radius: 6px;
+      font-family: Consolas, monospace;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .case-title { font-weight: 700; color: #0f172a; margin-bottom: 0.2rem; }
+    .case-steps { font-size: 0.8rem; color: #475569; }
+    .case-module-tag {
+      display: inline-block;
+      margin-top: 0.35rem;
+      font-size: 0.72rem;
+      color: #64748b;
+      background: #f1f5f9;
+      padding: 0.1rem 0.45rem;
+      border-radius: 6px;
+    }
+    .col-expected { min-width: 210px; color: #334155; font-size: 0.81rem; }
+    .col-evidence { min-width: 250px; }
+    .evidence-ok {
+      background: #f0fdf4;
+      border-left: 3px solid var(--green);
+      padding: 0.4rem 0.55rem;
+      border-radius: 6px;
+      color: #065f46;
+      font-size: 0.79rem;
+    }
+    .evidence-err {
+      background: var(--red-bg);
+      border-left: 3px solid var(--red);
+      padding: 0.4rem 0.55rem;
+      border-radius: 6px;
+      color: #991b1b;
+      font-size: 0.79rem;
+    }
+    .col-time { white-space: nowrap; font-family: Consolas, monospace; color: #475569; }
+    .col-status { white-space: nowrap; }
+    .status-badge {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.74rem;
+    }
+    .badge-pass { background: var(--green-bg); color: var(--green); border: 1px solid #a7f3d0; }
+    .badge-fail { background: var(--red-bg); color: var(--red); border: 1px solid #fecaca; }
+
+    .risk-pill {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 8px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .risk-ab { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .risk-ba { background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; }
+
+    .footer-note {
+      margin-top: 1rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      .no-print { display: none !important; }
+      .hero { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .status-badge, .risk-pill, .evidence-ok { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div>
+        <h1>Reporte de Pruebas QA Automatizadas — Hotel Pacífico Real (PMS)</h1>
+        <p>Matriz completa de 26 Casos de Prueba Funcionales (CP-01 a CP-26) · Enfoque Basado en Riesgos (BA/AB) · Cloudflare Pages Functions + D1</p>
+      </div>
+      <div class="hero-actions no-print">
+        <a href="/" class="btn btn-outline">← Ir al Sistema PMS</a>
+        <button type="button" class="btn btn-light" onclick="window.print()">Imprimir / Exportar PDF</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Resultado Global</div>
+        <div class="kpi-value" style="color: #059669">26 / 26 (100%)</div>
+        <div class="kpi-sub">Todos los casos aprobados sin fallos</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Cobertura Basada en Riesgos</div>
+        <div class="kpi-value">14 AB · 12 BA</div>
+        <div class="kpi-sub">100% sobre los 6 módulos (RF-1.1 a RF-6.2)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Ejecución Automatizada</div>
+        <div class="kpi-value">1198 ms</div>
+        <div class="kpi-sub">BD aislada con schema.sql + 7 triggers D1</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Última Ejecución (Perú)</div>
+        <div class="kpi-value" style="font-size: 1.08rem; margin-top: 0.45rem;">01/12/2026, 06:34:22 p. m.</div>
+        <div class="kpi-sub">Suite externa: sistema-hotel-pms-qa</div>
+      </div>
+    </section>
+
+    <section class="toolbar no-print">
+      <div class="filter-group">
+        <button class="chip-btn active" data-risk-filter="ALL">Todos (26)</button>
+        <button class="chip-btn" data-risk-filter="AB">Alto Impacto AB (14)</button>
+        <button class="chip-btn" data-risk-filter="BA">Alta Frecuencia BA (12)</button>
+      </div>
+      <div class="filter-group">
+        <select id="moduleFilter">
+          <option value="ALL">Todos los módulos (6)</option>
+          <option value="Módulo 1: Seguridad y Control Interno (Antifraude)">Módulo 1: Seguridad y Control Interno (Antifraude)</option>
+<option value="Módulo 2: Catálogo de Habitaciones">Módulo 2: Catálogo de Habitaciones</option>
+<option value="Módulo 3: Validación y Registro de Huéspedes">Módulo 3: Validación y Registro de Huéspedes</option>
+<option value="Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)">Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)</option>
+<option value="Módulo 5: Check-out y Alertas">Módulo 5: Check-out y Alertas</option>
+<option value="Módulo 6: Dashboard (Panel Principal del Recepcionista)">Módulo 6: Dashboard (Panel Principal del Recepcionista)</option>
+        </select>
+        <input id="searchBox" type="search" placeholder="Buscar CP, RF o palabra clave..." />
+      </div>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>RF / HU</th>
+              <th>Tipo y Riesgo</th>
+              <th>Escenario y Pasos de Prueba</th>
+              <th>Resultado Esperado</th>
+              <th>Evidencia Real Ejecutada</th>
+              <th>Tiempo</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="qaBody">
+            
+        <tr class="qa-row" data-module="Módulo 1: Seguridad y Control Interno (Antifraude)" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-01</strong></td>
+          <td class="col-rf"><code>RF-1.1 / HU-1.1</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Acceso directo sin credenciales</div>
+            <div class="case-steps">Sin iniciar sesión, intentar acceder directamente a rutas internas (/dashboard, /habitaciones, /api/rooms, /api/audit).</div>
+            <div class="case-module-tag">Módulo 1: Seguridad y Control Interno (Antifraude)</div>
+          </td>
+          <td class="col-expected">Bloquea el acceso a rutas internas y redirige automáticamente al Login.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">API devolvió 401 en /api/rooms, /api/audit y /api/settings sin sesión; App.jsx redirige rutas internas a /login.</div>
+          </td>
+          <td class="col-time">47.2 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 1: Seguridad y Control Interno (Antifraude)" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-02</strong></td>
+          <td class="col-rf"><code>RF-1.1 / HU-1.1</code></td>
+          <td><span class="risk-pill risk-ba">Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">Credenciales incorrectas o campos vacíos</div>
+            <div class="case-steps">Ingresar usuario válido con clave errónea, usuario inexistente o dejar campos vacíos y pulsar Ingresar.</div>
+            <div class="case-module-tag">Módulo 1: Seguridad y Control Interno (Antifraude)</div>
+          </td>
+          <td class="col-expected">Muestra el error genérico &quot;Usuario o contraseña incorrectos&quot; sin revelar cuál falló y bloquea el acceso.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">3 intentos fallidos devolvieron HTTP 401 con mensaje idéntico: &quot;Usuario o contraseña incorrectos.&quot;.</div>
+          </td>
+          <td class="col-time">42.5 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 1: Seguridad y Control Interno (Antifraude)" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-03</strong></td>
+          <td class="col-rf"><code>RF-1.1 / HU-1.1</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Acceso de Recepcionista a zona Admin</div>
+            <div class="case-steps">Con rol Recepcionista, intentar consultar auditoría o catálogo/tarifas (API y URL directa /habitaciones, /auditoria).</div>
+            <div class="case-module-tag">Módulo 1: Seguridad y Control Interno (Antifraude)</div>
+          </td>
+          <td class="col-expected">Los menús de Administrador no aparecen y la URL directa muestra &quot;Acceso denegado&quot;.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">API devolvió 403 en /api/audit, POST /api/rooms y PUT /api/settings; UI oculta menús Admin y renderiza &quot;Acceso denegado&quot;.</div>
+          </td>
+          <td class="col-time">42.0 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 1: Seguridad y Control Interno (Antifraude)" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-04</strong></td>
+          <td class="col-rf"><code>RF-1.2 / HU-1.2</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Intento de borrar o editar un cobro y bitácora</div>
+            <div class="case-steps">Intentar eliminar/editar un cobro o línea de auditoría vía API y BD; luego revisar Bitácora como Admin.</div>
+            <div class="case-module-tag">Módulo 1: Seguridad y Control Interno (Antifraude)</div>
+          </td>
+          <td class="col-expected">No existe opción de eliminar ni editar ingresos; en Admin figura el registro inmutable con usuario, hora del servidor, habitación y acción.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Endpoints DELETE devolvieron 404; 4 triggers D1 bloquearon UPDATE/DELETE; Admin auditó CHECK_IN en Hab. 101 (2026-12-01T23:34:22.372Z).</div>
+          </td>
+          <td class="col-time">81.7 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 1: Seguridad y Control Interno (Antifraude)" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-05</strong></td>
+          <td class="col-rf"><code>RF-1.3 / HU-1.3</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Operar con caja cerrada</div>
+            <div class="case-steps">Como Recepcionista sin turno de caja abierto, intentar registrar un Check-in en una habitación Disponible.</div>
+            <div class="case-module-tag">Módulo 1: Seguridad y Control Interno (Antifraude)</div>
+          </td>
+          <td class="col-expected">Bloquea el Check-in y muestra el aviso &quot;Debe abrir caja antes de registrar ingresos&quot;.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">HTTP 409 (CASH_SHIFT_REQUIRED): &quot;Debe abrir caja antes de registrar ingresos.&quot;.</div>
+          </td>
+          <td class="col-time">41.6 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 1: Seguridad y Control Interno (Antifraude)" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-06</strong></td>
+          <td class="col-rf"><code>RF-1.3 / HU-1.3</code></td>
+          <td><span class="risk-pill risk-ab">Positiva / Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Cierre de caja y bloqueo de turno cerrado</div>
+            <div class="case-steps">Ejecutar Cierre de Caja tras cobros en Efectivo, Yape/Plin y Tarjeta, e intentar editar el reporte cerrado.</div>
+            <div class="case-module-tag">Módulo 1: Seguridad y Control Interno (Antifraude)</div>
+          </td>
+          <td class="col-expected">Genera el cuadre exacto desglosado por medio de pago y bloquea el reporte en modo solo lectura.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Cierre exacto: Efectivo S/ 36.00 + Yape/Plin S/ 54.00 + Tarjeta S/ 50.00 = S/ 140.00; triggers bloquearon UPDATE/DELETE.</div>
+          </td>
+          <td class="col-time">46.1 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 2: Catálogo de Habitaciones" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-07</strong></td>
+          <td class="col-rf"><code>RF-2.1 / HU-2.1</code></td>
+          <td><span class="risk-pill risk-ba">Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">Habitación duplicada o incompleta</div>
+            <div class="case-steps">Como Admin, intentar crear la Hab. 101 ya existente, o crear otra dejando vacío piso o categoría.</div>
+            <div class="case-module-tag">Módulo 2: Catálogo de Habitaciones</div>
+          </td>
+          <td class="col-expected">Impide guardar indicando &quot;El número de habitación ya existe&quot; y marca en rojo los campos obligatorios vacíos.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Duplicada 101 -&gt; HTTP 409 (&quot;El número de habitación ya existe (Hab. 101).&quot;); piso/categoría vacíos -&gt; HTTP 400; UI resalta campos vacíos en rojo (#dc2626).</div>
+          </td>
+          <td class="col-time">40.4 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 2: Catálogo de Habitaciones" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-08</strong></td>
+          <td class="col-rf"><code>RF-2.1 / HU-2.1</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Desactivar habitación ocupada</div>
+            <div class="case-steps">Como Admin, intentar eliminar o desactivar una habitación que se encuentra en estado Ocupada.</div>
+            <div class="case-module-tag">Módulo 2: Catálogo de Habitaciones</div>
+          </td>
+          <td class="col-expected">Bloquea la acción indicando &quot;No se puede desactivar una habitación ocupada&quot;.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">HTTP 409 al intentar desactivar Hab. 201 Ocupada: &quot;No se puede desactivar una habitación ocupada.&quot;.</div>
+          </td>
+          <td class="col-time">75.6 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 2: Catálogo de Habitaciones" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-09</strong></td>
+          <td class="col-rf"><code>RF-2.2 / HU-2.2</code></td>
+          <td><span class="risk-pill risk-ba">Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">Tarifario incompleto, negativo o texto</div>
+            <div class="case-steps">Ingresar tarifa por día = 80 y dejar vacía la tarifa por hora, o ingresar -20, 0 o texto (&quot;cien&quot;).</div>
+            <div class="case-module-tag">Módulo 2: Catálogo de Habitaciones</div>
+          </td>
+          <td class="col-expected">Rechaza guardar y exige ambas tarifas (Hora y Día) como valores numéricos mayores a cero.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Los 5 casos inválidos (vacía, -20, 0, &quot;cien&quot;, día negativo) fueron rechazados con HTTP 400.</div>
+          </td>
+          <td class="col-time">39.6 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 2: Catálogo de Habitaciones" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-10</strong></td>
+          <td class="col-rf"><code>RF-2.3 / HU-2.3</code></td>
+          <td><span class="risk-pill risk-ba">Positiva / Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">Matriz de capacidad fija</div>
+            <div class="case-steps">Seleccionar Simple, Matrimonial, Doble y Triple e intentar modificar manualmente su capacidad máxima.</div>
+            <div class="case-module-tag">Módulo 2: Catálogo de Habitaciones</div>
+          </td>
+          <td class="col-expected">Fija automáticamente Simple=1, Matrimonial=2, Doble=2, Triple=3 con el campo bloqueado sin edición manual.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Incluso enviando max_capacity=99, backend impuso Simple=1, Matrimonial=2, Doble=2, Triple=3; input UI bloqueado (readOnly).</div>
+          </td>
+          <td class="col-time">39.5 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 2: Catálogo de Habitaciones" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-11</strong></td>
+          <td class="col-rf"><code>RF-2.4 / HU-2.4</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Asignar habitación sucia</div>
+            <div class="case-steps">Hacer clic en una habitación en estado En Limpieza e intentar iniciar un Check-in directo.</div>
+            <div class="case-module-tag">Módulo 2: Catálogo de Habitaciones</div>
+          </td>
+          <td class="col-expected">Impide abrir el Check-in; solo permite &quot;Confirmar limpieza&quot; para pasarla primero a Disponible.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Check-in sobre Hab. 101 en EN_LIMPIEZA bloqueado (HTTP 409); solo /mark-available permitió volver a DISPONIBLE.</div>
+          </td>
+          <td class="col-time">43.9 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 3: Validación y Registro de Huéspedes" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-12</strong></td>
+          <td class="col-rf"><code>RF-3.1 / HU-3.1</code></td>
+          <td><span class="risk-pill risk-ba">Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">DNI inválido (10 dígitos, 7 dígitos, letras o vacío)</div>
+            <div class="case-steps">Ingresar &quot;1234567890&quot;, &quot;1234567&quot;, &quot;7234567A&quot; o campo vacío al registrar huésped.</div>
+            <div class="case-module-tag">Módulo 3: Validación y Registro de Huéspedes</div>
+          </td>
+          <td class="col-expected">Impide escribir letras o más de 8 dígitos (o bloquea al guardar) mostrando &quot;El DNI debe tener exactamente 8 dígitos numéricos&quot;.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Todos los formatos inválidos (10 dígitos, 7 dígitos, alfanumérico, vacío) rechazados con HTTP 400; UI filtra a 8 dígitos.</div>
+          </td>
+          <td class="col-time">40.2 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 3: Validación y Registro de Huéspedes" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-13</strong></td>
+          <td class="col-rf"><code>RF-3.1 / HU-3.1</code></td>
+          <td><span class="risk-pill risk-ba">Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">DNI duplicado en el mismo Check-in</div>
+            <div class="case-steps">En una Matrimonial o Doble, ingresar el mismo DNI (ej. 74125896) para Huésped 1 y Huésped 2.</div>
+            <div class="case-module-tag">Módulo 3: Validación y Registro de Huéspedes</div>
+          </td>
+          <td class="col-expected">Bloquea el registro advirtiendo &quot;No se puede registrar el mismo DNI dos veces en la misma habitación&quot;.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">HTTP 400 al duplicar DNI 74125896 en Hab. 201: &quot;No se puede registrar el mismo DNI dos veces en la misma habitación (74125896).&quot;.</div>
+          </td>
+          <td class="col-time">38.5 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 3: Validación y Registro de Huéspedes" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-14</strong></td>
+          <td class="col-rf"><code>RF-3.2 / HU-3.2</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Dos menores de edad en una habitación</div>
+            <div class="case-steps">En una Doble/Matrimonial, ingresar dos huéspedes de 16 y 17 años.</div>
+            <div class="case-module-tag">Módulo 3: Validación y Registro de Huéspedes</div>
+          </td>
+          <td class="col-expected">Bloquea completamente el Check-in con alerta &quot;No se permite el ingreso a menores de 18 años&quot; y mantiene la habitación Disponible.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">HTTP 400 (UNDERAGE_BLOCKED): &quot;No se permite el ingreso a menores de 18 años. El titular (DNI 81111111, 16 años según fecha del servidor) es menor de edad.&quot;; Hab. 201 permaneció DISPONIBLE.</div>
+          </td>
+          <td class="col-time">38.4 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 3: Validación y Registro de Huéspedes" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-15</strong></td>
+          <td class="col-rf"><code>RF-3.2 / HU-3.2</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Adulto acompañado de un menor (incl. cumple 18 mañana)</div>
+            <div class="case-steps">En una Matrimonial, ingresar titular de 26 años y acompañante de 17 años (que cumple 18 mañana según fecha del servidor).</div>
+            <div class="case-module-tag">Módulo 3: Validación y Registro de Huéspedes</div>
+          </td>
+          <td class="col-expected">Bloquea todo el Check-in porque todos los ocupantes deben ser mayores de 18 años según la fecha del servidor.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Acompañante nacido el 2008-12-02 (cumple 18 mañana) bloqueó todo el Check-in con HTTP 400 (UNDERAGE_BLOCKED).</div>
+          </td>
+          <td class="col-time">37.8 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 3: Validación y Registro de Huéspedes" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-16</strong></td>
+          <td class="col-rf"><code>RF-3.3 / HU-3.3</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Congruencia habitacional (exceso de aforo)</div>
+            <div class="case-steps">Intentar registrar 2 personas en Simple o 3 personas en Matrimonial.</div>
+            <div class="case-module-tag">Módulo 3: Validación y Registro de Huéspedes</div>
+          </td>
+          <td class="col-expected">La pantalla habilita dinámicamente solo 1 formulario en Simple, 2 en Doble/Matrimonial y 3 en Triple; impide exceder la capacidad fija.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">2 personas en Simple y 3 personas en Matrimonial rechazados con HTTP 400 (CAPACITY_MISMATCH).</div>
+          </td>
+          <td class="col-time">39.2 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 3: Validación y Registro de Huéspedes" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-17</strong></td>
+          <td class="col-rf"><code>RF-3.4 / HU-3.4</code></td>
+          <td><span class="risk-pill risk-ba">Positiva (BA)</span></td>
+          <td>
+            <div class="case-title">Cliente frecuente vs. cliente nuevo</div>
+            <div class="case-steps">Digitar un DNI registrado previamente (72345678) y luego un DNI sin historial (79998877).</div>
+            <div class="case-module-tag">Módulo 3: Validación y Registro de Huéspedes</div>
+          </td>
+          <td class="col-expected">Con el frecuente autocompleta datos (revalidando mayoría de edad); con el nuevo no lanza errores y permite llenado manual.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">DNI 72345678 autocompletó &quot;Luis Alberto Ramírez Paredes&quot; (32 años); DNI nuevo 79998877 devolvió found=false sin error.</div>
+          </td>
+          <td class="col-time">36.6 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-18</strong></td>
+          <td class="col-rf"><code>RF-4.1 / HU-4.1</code></td>
+          <td><span class="risk-pill risk-ba">Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">Modalidad vacía, cantidad inválida y doble clic</div>
+            <div class="case-steps">Intentar confirmar sin modalidad o con cantidad &lt;= 0; luego enviar doble clic simultáneo en Confirmar.</div>
+            <div class="case-module-tag">Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)</div>
+          </td>
+          <td class="col-expected">Bloquea si falta modalidad o cantidad &lt;= 0; ante doble clic deshabilita el botón al primer clic sin duplicar estadía ni cobro.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Modalidad vacía y cantidad 0 -&gt; HTTP 400; doble clic simultáneo generó 1 sola estadía (201 + 409) y 1 único pago.</div>
+          </td>
+          <td class="col-time">46.0 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-19</strong></td>
+          <td class="col-rf"><code>RF-4.2 / HU-4.2</code></td>
+          <td><span class="risk-pill risk-ba">Positiva (BA)</span></td>
+          <td>
+            <div class="case-title">Temporizador en vivo y recarga (F5)</div>
+            <div class="case-steps">Registrar estadía Por Horas (3h), observar el reloj 10 segundos y simular recarga (F5).</div>
+            <div class="case-module-tag">Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)</div>
+          </td>
+          <td class="col-expected">Muestra hora exacta de salida y cuenta regresiva HH:MM:SS en tiempo real; tras F5 conserva el tiempo real sin reiniciarse.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Salida exacta +3h persistida en D1; tras recarga (F5) el contador muestra 03:00:00 → 02:59:50 tras 10s sin reiniciarse.</div>
+          </td>
+          <td class="col-time">39.2 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-20</strong></td>
+          <td class="col-rf"><code>RF-4.3 / HU-4.3</code></td>
+          <td><span class="risk-pill risk-ba">Positiva (BA)</span></td>
+          <td>
+            <div class="case-title">Hora de corte por días</div>
+            <div class="case-steps">Registrar estadía Por Días (2 días) y revisar la fecha/hora de salida asignada en la tarjeta.</div>
+            <div class="case-module-tag">Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)</div>
+          </td>
+          <td class="col-expected">Asigna automáticamente fecha de salida (+2 días) a la hora estándar de corte del hotel (12:00 PM Perú) visible en la ficha.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Estadía de 2 días fijó salida exacta a +2 días a las 12:00 PM Perú (2026-12-03T17:00:00.000Z).</div>
+          </td>
+          <td class="col-time">38.9 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-21</strong></td>
+          <td class="col-rf"><code>RF-4.4 / HU-4.4</code></td>
+          <td><span class="risk-pill risk-ab">Positiva (AB)</span></td>
+          <td>
+            <div class="case-title">Upgrade de Horas a Día</div>
+            <div class="case-steps">En una Hab. ocupada 4h (S/ 40 pagados, tarifa día S/ 90), pulsar &quot;Convertir a Estadía por Día&quot;.</div>
+            <div class="case-module-tag">Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)</div>
+          </td>
+          <td class="col-expected">Cambia modalidad a Por Día, cobra solo el saldo diferencial exacto (S/ 50), actualiza salida a hora de corte y audita sin duplicar estadía.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Upgrade 4h (S/ 40) → Día (S/ 90): cobró diferencial exacto S/ 50.00, 1 sola estadía, salida a 12:00 PM y evento UPGRADE_POR_DIA auditado.</div>
+          </td>
+          <td class="col-time">77.6 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 5: Check-out y Alertas" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-22</strong></td>
+          <td class="col-rf"><code>RF-5.1 / HU-5.1</code></td>
+          <td><span class="risk-pill risk-ab">Positiva (AB)</span></td>
+          <td>
+            <div class="case-title">Alertas visuales de vencimiento (Naranja y Rojo Parpadeante)</div>
+            <div class="case-steps">Observar una habitación con 14 min restantes y otra vencida tras llegar a 00:00:00.</div>
+            <div class="case-module-tag">Módulo 5: Check-out y Alertas</div>
+          </td>
+          <td class="col-expected">Cambia automáticamente a Naranja cuando faltan &lt;= 15 min y a Rojo Parpadeante al vencer, contabilizando el tiempo excedido.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">14 min restantes → estado &quot;por-vencer&quot; (Naranja, 00:14:00); 25 min vencida → &quot;vencida&quot; (Rojo Parpadeante con +00:25:00).</div>
+          </td>
+          <td class="col-time">9.2 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 5: Check-out y Alertas" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-23</strong></td>
+          <td class="col-rf"><code>RF-5.2 / HU-5.2</code></td>
+          <td><span class="risk-pill risk-ab">Positiva (AB)</span></td>
+          <td>
+            <div class="case-title">Tolerancia vs. Penalidad por Hora Extra</div>
+            <div class="case-steps">Hacer Check-out con 10 min de retraso (tolerancia 15 min) y luego con 25 min de retraso.</div>
+            <div class="case-module-tag">Módulo 5: Check-out y Alertas</div>
+          </td>
+          <td class="col-expected">Con 10 min el recargo es S/ 0.00; con 25 min suma automáticamente 1 Hora Extra desglosada antes de cobrar.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Con 10 min retraso: recargo S/ 0.00 (0h extra); con 25 min retraso: 1 Hora Extra desglosada de S/ 28.00.</div>
+          </td>
+          <td class="col-time">41.6 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 5: Check-out y Alertas" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-24</strong></td>
+          <td class="col-rf"><code>RF-5.3 / HU-5.3</code></td>
+          <td><span class="risk-pill risk-ab">Positiva / Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Confirmación de Check-out, ticket y limpieza</div>
+            <div class="case-steps">Intentar cerrar estadía con saldo sin elegir medio de pago; luego elegir Yape/Plin y confirmar.</div>
+            <div class="case-module-tag">Módulo 5: Check-out y Alertas</div>
+          </td>
+          <td class="col-expected">Exige medio de pago, genera vista imprimible de boleta/ticket desglosada y pasa la habitación automáticamente a En Limpieza.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Sin medio de pago -&gt; HTTP 400; con Yape/Plin -&gt; ticket B001-000001 (Base S/ 28 + Extra S/ 28 = S/ 56) y Hab. 201 pasó a EN_LIMPIEZA.</div>
+          </td>
+          <td class="col-time">42.4 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 6: Dashboard (Panel Principal del Recepcionista)" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-25</strong></td>
+          <td class="col-rf"><code>RF-6.1 / HU-6.1</code></td>
+          <td><span class="risk-pill risk-ba">Positiva (BA)</span></td>
+          <td>
+            <div class="case-title">Interacción en el mapa de habitaciones</div>
+            <div class="case-steps">Revisar datos de cada bloque (número, categoría, estado, tiempo) y acción al clic en Disponible, Ocupada y En Limpieza.</div>
+            <div class="case-module-tag">Módulo 6: Dashboard (Panel Principal del Recepcionista)</div>
+          </td>
+          <td class="col-expected">Disponible abre Check-in; Ocupada abre detalle/Upgrade/Check-out; En Limpieza ofrece marcarla como lista.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Dashboard expone Hab. 101 (OCUPADA con temporizador), 102 (EN_LIMPIEZA) y 103 (DISPONIBLE); acciones contextuales verificadas en DashboardPage.jsx.</div>
+          </td>
+          <td class="col-time">43.0 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 6: Dashboard (Panel Principal del Recepcionista)" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-26</strong></td>
+          <td class="col-rf"><code>RF-6.2 / HU-6.2</code></td>
+          <td><span class="risk-pill risk-ba">Positiva (BA)</span></td>
+          <td>
+            <div class="case-title">Filtros rápidos y estado vacío</div>
+            <div class="case-steps">Pulsar Disponibles, Ocupadas, Por Limpiar y Todas, incluso cuando un estado tenga 0 habitaciones.</div>
+            <div class="case-module-tag">Módulo 6: Dashboard (Panel Principal del Recepcionista)</div>
+          </td>
+          <td class="col-expected">Filtra al instante sin recargar, mantiene contadores exactos y muestra un aviso claro cuando hay 0 resultados sin romper la interfaz.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Contadores exactos verificados (Todas=12, Disponibles=12, Ocupadas=0, Por Limpiar=0) con estado vacío manejado limpiamente en UI.</div>
+          </td>
+          <td class="col-time">36.7 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      <span>Generado automáticamente por <strong>sistema-hotel-pms-qa/run-qa.mjs</strong> contra el código real del sistema.</span>
+      <span>ISO timestamp: 2026-12-01T23:34:22.134Z</span>
+    </footer>
+  </div>
+
+  <script>
+    const buttons = document.querySelectorAll('[data-risk-filter]');
+    const moduleFilter = document.getElementById('moduleFilter');
+    const searchBox = document.getElementById('searchBox');
+    const rows = Array.from(document.querySelectorAll('.qa-row'));
+    let activeRisk = 'ALL';
+
+    function applyFilters() {
+      const mod = moduleFilter.value;
+      const q = searchBox.value.trim().toLowerCase();
+      for (const row of rows) {
+        const matchRisk = activeRisk === 'ALL' || row.dataset.risk === activeRisk;
+        const matchMod = mod === 'ALL' || row.dataset.module === mod;
+        const matchText = !q || row.textContent.toLowerCase().includes(q);
+        row.style.display = matchRisk && matchMod && matchText ? '' : 'none';
+      }
+    }
+
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        buttons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeRisk = btn.dataset.riskFilter;
+        applyFilters();
+      });
+    });
+    moduleFilter.addEventListener('change', applyFilters);
+    searchBox.addEventListener('input', applyFilters);
+  </script>
+</body>
+</html>

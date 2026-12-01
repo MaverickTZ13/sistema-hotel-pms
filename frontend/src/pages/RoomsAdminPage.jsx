@@ -22,6 +22,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
   async function loadAll() {
@@ -44,6 +45,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
   function openCreate() {
     setForm(EMPTY_FORM);
     setError('');
+    setFieldErrors({});
     setShowForm(true);
   }
 
@@ -57,16 +59,33 @@ export default function RoomsAdminPage({ onChanged, notify }) {
       daily_rate: String(room.daily_rate),
     });
     setError('');
+    setFieldErrors({});
     setShowForm(true);
   }
 
   async function handleSaveRoom(e) {
     e.preventDefault();
     setError('');
+    const nextFieldErrors = {};
+    const num = String(form.room_number || '').trim();
+    const floorNum = Number(form.floor);
     const h = Number(form.hourly_rate);
     const d = Number(form.daily_rate);
-    if (!Number.isFinite(h) || h <= 0 || !Number.isFinite(d) || d <= 0) {
-      setError('Ambas tarifas (Por Hora y Por Día) son obligatorias y deben ser mayores a cero.');
+
+    if (!num) nextFieldErrors.room_number = true;
+    if (form.floor === '' || !Number.isInteger(floorNum) || floorNum < 1) nextFieldErrors.floor = true;
+    if (!form.category) nextFieldErrors.category = true;
+    if (form.hourly_rate === '' || !Number.isFinite(h) || h <= 0) nextFieldErrors.hourly_rate = true;
+    if (form.daily_rate === '' || !Number.isFinite(d) || d <= 0) nextFieldErrors.daily_rate = true;
+
+    setFieldErrors(nextFieldErrors);
+
+    if (nextFieldErrors.room_number || nextFieldErrors.floor || nextFieldErrors.category) {
+      setError('Complete todos los campos obligatorios (número de habitación, piso y categoría).');
+      return;
+    }
+    if (nextFieldErrors.hourly_rate || nextFieldErrors.daily_rate) {
+      setError('Ambas tarifas (Por Hora y Por Día) son obligatorias y deben ser valores numéricos mayores a cero.');
       return;
     }
 
@@ -286,7 +305,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
             <div className="modal-header">
               <h2>{form.id ? `Editar Habitación ${form.room_number}` : 'Registrar Nueva Habitación'}</h2>
             </div>
-            <form onSubmit={handleSaveRoom}>
+            <form onSubmit={handleSaveRoom} noValidate>
               <div className="modal-body" style={{ display: 'grid', gap: '0.85rem' }}>
                 {error && (
                   <div className="alert-box alert-error" style={{ marginBottom: 0 }}>
@@ -303,6 +322,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
                       placeholder="Ej. 401"
                       value={form.room_number}
                       onChange={(e) => setForm({ ...form, room_number: e.target.value })}
+                      style={fieldErrors.room_number ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
                       required
                     />
                   </div>
@@ -314,6 +334,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
                       max="50"
                       value={form.floor}
                       onChange={(e) => setForm({ ...form, floor: e.target.value })}
+                      style={fieldErrors.floor ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
                       required
                     />
                   </div>
@@ -325,6 +346,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
                     <select
                       value={form.category}
                       onChange={(e) => setForm({ ...form, category: e.target.value })}
+                      style={fieldErrors.category ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
                     >
                       <option value="Simple">Simple</option>
                       <option value="Matrimonial">Matrimonial</option>
@@ -352,6 +374,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
                       placeholder="Ej. 25.00"
                       value={form.hourly_rate}
                       onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })}
+                      style={fieldErrors.hourly_rate ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
                       required
                     />
                   </div>
@@ -364,6 +387,7 @@ export default function RoomsAdminPage({ onChanged, notify }) {
                       placeholder="Ej. 110.00"
                       value={form.daily_rate}
                       onChange={(e) => setForm({ ...form, daily_rate: e.target.value })}
+                      style={fieldErrors.daily_rate ? { borderColor: '#dc2626', background: '#fef2f2' } : undefined}
                       required
                     />
                   </div>

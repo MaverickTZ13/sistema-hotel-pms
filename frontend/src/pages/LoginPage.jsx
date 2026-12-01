@@ -11,6 +11,10 @@ export default function LoginPage({ onLoginSuccess }) {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if (!username.trim() || !password) {
+      setError('Usuario o contraseña incorrectos.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await apiFetch('/api/auth/login', {
@@ -20,7 +24,7 @@ export default function LoginPage({ onLoginSuccess }) {
       setStoredToken(res.token);
       onLoginSuccess(res.user);
     } catch (err) {
-      setError(err.message || 'Credenciales inválidas.');
+      setError(err.message || 'Usuario o contraseña incorrectos.');
     } finally {
       setLoading(false);
     }
@@ -48,7 +52,7 @@ export default function LoginPage({ onLoginSuccess }) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '0.95rem' }}>
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'grid', gap: '0.95rem' }}>
           <div className="form-field">
             <label htmlFor="username">Usuario</label>
             <input

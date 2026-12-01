@@ -8,7 +8,7 @@ import { buildAuditStatement, logAudit } from '../services/audit.js';
 export async function handleLogin(request, env) {
   const { username, password } = await readJsonBody(request);
   if (!username || !password) {
-    return jsonResponse({ error: 'Credenciales inválidas.' }, 401);
+    return jsonResponse({ error: 'Usuario o contraseña incorrectos.' }, 401);
   }
 
   const user = await env.DB.prepare(
@@ -18,7 +18,7 @@ export async function handleLogin(request, env) {
     .first();
 
   if (!user || !user.active || !(await verifyPassword(String(password), user.password_hash))) {
-    return jsonResponse({ error: 'Credenciales inválidas.' }, 401);
+    return jsonResponse({ error: 'Usuario o contraseña incorrectos.' }, 401);
   }
 
   const cfg = getRuntimeConfig(env);

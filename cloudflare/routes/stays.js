@@ -87,7 +87,7 @@ export async function handleCheckIn(request, env) {
   if (!activeShift) {
     throw new HttpError(
       409,
-      'Debe realizar la Apertura de Caja antes de registrar un Check-in o cobro.',
+      'Debe abrir caja antes de registrar ingresos.',
       'CASH_SHIFT_REQUIRED'
     );
   }
@@ -153,7 +153,10 @@ export async function handleCheckIn(request, env) {
       );
     }
     if (seenDnis.has(dni)) {
-      throw new HttpError(400, `El DNI ${dni} está duplicado dentro del mismo Check-in.`);
+      throw new HttpError(
+        400,
+        `No se puede registrar el mismo DNI dos veces en la misma habitación (${dni}).`
+      );
     }
     seenDnis.add(dni);
 
@@ -177,7 +180,7 @@ export async function handleCheckIn(request, env) {
     if (age < 18) {
       throw new HttpError(
         400,
-        `BLOQUEO LEGAL: El ${label} (DNI ${dni}, ${age} años según fecha del servidor) es menor de 18 años. No se permite completar el Check-in.`,
+        `No se permite el ingreso a menores de 18 años. El ${label} (DNI ${dni}, ${age} años según fecha del servidor) es menor de edad.`,
         'UNDERAGE_BLOCKED'
       );
     }

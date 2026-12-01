@@ -49,7 +49,7 @@ export default function AuditLogPage({ notify }) {
           </h1>
           <p style={{ fontSize: '0.84rem', color: '#64748b' }}>
             Solo consulta para Administrador. Protegida contra modificación o borrado tanto en la
-            API como a nivel de triggers SQLite.
+            API como a nivel de triggers en Cloudflare D1 (SQLite).
           </p>
         </div>
 

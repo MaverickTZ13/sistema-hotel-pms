@@ -18,7 +18,10 @@ function createD1Adapter(sqliteDb) {
   function executeStatement(sql, params) {
     const stmt = sqliteDb.prepare(sql);
     const trimmed = sql.trimStart().toUpperCase();
-    const isRead = trimmed.startsWith('SELECT') || trimmed.startsWith('WITH') || trimmed.startsWith('PRAGMA');
+    const isRead =
+      trimmed.startsWith('SELECT') ||
+      trimmed.startsWith('WITH') ||
+      trimmed.startsWith('PRAGMA');
     if (isRead) {
       const results = stmt.all(...params);
       return { success: true, results, meta: { changes: 0, last_row_id: 0 } };
@@ -117,6 +120,11 @@ after(() => {
 });
 
 describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — Validación integral de 19 HUs', () => {
+  /**
+   * PRUEBA 1 — Disponibilidad del servicio y sincronización de reloj del servidor.
+   * Qué prueba: Verifica que el endpoint público /api/health responda 200 OK sobre Cloudflare Pages Functions + D1
+   * e inyecte la cabecera X-Server-Time para sincronizar relojes del frontend sin depender de la hora local del usuario.
+   */
   it('Health check responde con X-Server-Time y runtime de Cloudflare', async () => {
     const res = await api('/api/health');
     assert.equal(res.status, 200);
@@ -126,6 +134,13 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.ok(res.headers.get('X-Server-Time'));
   });
 
+  /**
+   * PRUEBA 2 — HU-1.1 / RF-1.1 (Autenticación estricta y protección de rutas).
+   * Qué prueba:
+   * - Que una ruta privada (/api/rooms) bloquee el acceso sin token devolviendo HTTP 401.
+   * - Que un usuario inexistente y una contraseña incorrecta devuelvan el mismo error genérico (sin revelar cuál falló).
+   * - Que el inicio de sesión válido emita tokens JWT con el rol correspondiente (ADMIN y RECEPCIONISTA).
+   */
   it('HU-1.1: Bloquea rutas sin sesión y muestra error genérico en login inválido', async () => {
     const unauth = await api('/api/rooms');
     assert.equal(unauth.status, 401);
@@ -159,6 +174,13 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     recepToken = recepLogin.data.token;
   });
 
+  /**
+   * PRUEBA 3 — HU-1.2 / RF-1.2 (Bitácora de auditoría inmutable y control RBAC).
+   * Qué prueba:
+   * - Que el rol RECEPCIONISTA reciba 403 Forbidden al intentar consultar la bitácora (/api/audit).
+   * - Que el rol ADMIN pueda consultar los eventos registrados automáticamente en segundo plano.
+   * - Que los triggers antifraude de D1/SQLite bloqueen cualquier intento de UPDATE o DELETE sobre audit_logs.
+   */
   it('HU-1.2: Solo Admin puede consultar bitácora y triggers D1 bloquean UPDATE/DELETE antifraude', async () => {
     const forbidden = await api('/api/audit', { token: recepToken });
     assert.equal(forbidden.status, 403);
@@ -175,6 +197,14 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     }, /inmutable/);
   });
 
+  /**
+   * PRUEBA 4 — HU-2.1, HU-2.2 y HU-2.3 (Catálogo de habitaciones, tarifario dual y capacidad fija).
+   * Qué prueba:
+   * - Que un Recepcionista no pueda crear habitaciones (HTTP 403).
+   * - Que se rechace guardar una habitación con tarifa por hora <= 0 (HTTP 400).
+   * - Que al crear la Hab. 401 (Matrimonial) enviando un aforo manipulado (99), el backend imponga la capacidad fija (2).
+   * - Que no se permita duplicar un número de habitación ya existente (HTTP 409).
+   */
   it('HU-2.1, HU-2.2, HU-2.3: CRUD habitaciones, tarifario dual obligatorio y capacidad fija inmutable', async () => {
     const forbidden = await api('/api/rooms', {
       method: 'POST',
@@ -213,6 +243,12 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(dup.status, 409);
   });
 
+  /**
+   * PRUEBA 5 — HU-1.3 / RF-1.3 (Bloqueo de operaciones sin caja abierta y Apertura de Caja).
+   * Qué prueba:
+   * - Que un Recepcionista sin turno de caja abierto sea bloqueado al intentar un Check-in (HTTP 409, CASH_SHIFT_REQUIRED).
+   * - Que al abrir su turno de caja (/api/cash-shifts/open), el estado quede en OPEN y habilite las operaciones.
+   */
   it('HU-1.3: Impide Check-in si el recepcionista no tiene turno de caja abierto', async () => {
     const roomsRes = await api('/api/rooms', { token: recepToken });
     const room101 = roomsRes.data.rooms.find((r) => r.room_number === '101');
@@ -240,7 +276,15 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(opened.data.shift.status, 'OPEN');
   });
 
-  it('HU-3.1, HU-3.2, HU-3.3, HU-3.4: DNI 8 dígitos, bloqueo menores de 18, candado de capacidad y autocompletado', async () => {
+  /**
+   * PRUEBA 6 — HU-3.1, HU-3.2, HU-3.3 y HU-3.4 (Reglas de validación de huéspedes y clientes frecuentes).
+   * Qué prueba:
+   * - HU-3.4: Autocompletado de cliente frecuente existente por DNI (72345678).
+   * - HU-3.1: Rechazo de DNI inválido con menos de 8 dígitos ("1234"), 10 dígitos ("1234567890"), letras ("7234567A") y DNI duplicado en el mismo Check-in.
+   * - HU-3.2: Bloqueo legal contra fecha del servidor para un menor solo, dos menores juntos (16 y 17 años) y un adulto acompañado de un menor en la misma habitación Matrimonial.
+   * - HU-3.3: Candado de congruencia habitacional al intentar registrar 3 personas en una habitación Matrimonial (máx. 2).
+   */
+  it('HU-3.1, HU-3.2, HU-3.3, HU-3.4: DNI 8 dígitos (incl. 10 dígitos y letras), bloqueo menores (solo, dos menores y adulto+menor), candado de capacidad y autocompletado', async () => {
     const lookup = await api('/api/guests/by-dni/72345678', { token: recepToken });
     assert.equal(lookup.status, 200);
     assert.equal(lookup.data.found, true);
@@ -249,20 +293,24 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     const roomsRes = await api('/api/rooms', { token: recepToken });
     const roomMatrimonial = roomsRes.data.rooms.find((r) => r.room_number === '201');
 
-    const badDni = await api('/api/stays/checkin', {
-      method: 'POST',
-      token: recepToken,
-      body: {
-        room_id: roomMatrimonial.id,
-        modality: 'HORAS',
-        quantity: 2,
-        payment_method: 'EFECTIVO',
-        guests: [{ dni: '1234', first_name: 'Test', last_name: 'User', birth_date: '1990-01-01' }],
-      },
-    });
-    assert.equal(badDni.status, 400);
+    // HU-3.1: DNI inválido (<8 dígitos, 10 dígitos y con letras)
+    for (const invalidDni of ['1234', '1234567890', '7234567A']) {
+      const badDni = await api('/api/stays/checkin', {
+        method: 'POST',
+        token: recepToken,
+        body: {
+          room_id: roomMatrimonial.id,
+          modality: 'HORAS',
+          quantity: 2,
+          payment_method: 'EFECTIVO',
+          guests: [{ dni: invalidDni, first_name: 'Test', last_name: 'User', birth_date: '1990-01-01' }],
+        },
+      });
+      assert.equal(badDni.status, 400, `Debió rechazar DNI inválido: ${invalidDni}`);
+    }
 
-    const underageYear = new Date().getUTCFullYear() - 16;
+    // HU-3.2: Menor de 18 años solo bloqueado contra fecha del servidor
+    const currentYear = new Date().getUTCFullYear();
     const underage = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -271,12 +319,49 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
         modality: 'HORAS',
         quantity: 2,
         payment_method: 'EFECTIVO',
-        guests: [{ dni: '88887777', first_name: 'Menor', last_name: 'Prueba', birth_date: `${underageYear}-06-15` }],
+        guests: [{ dni: '88887777', first_name: 'Menor', last_name: 'Prueba', birth_date: `${currentYear - 16}-06-15` }],
       },
     });
     assert.equal(underage.status, 400);
     assert.equal(underage.data.code, 'UNDERAGE_BLOCKED');
 
+    // HU-3.2: Dos menores juntos (16 y 17 años) en la misma habitación Matrimonial
+    const twoMinors = await api('/api/stays/checkin', {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        room_id: roomMatrimonial.id,
+        modality: 'HORAS',
+        quantity: 2,
+        payment_method: 'EFECTIVO',
+        guests: [
+          { dni: '88881111', first_name: 'Menor', last_name: 'Dieciseis', birth_date: `${currentYear - 16}-05-10` },
+          { dni: '88882222', first_name: 'Menor', last_name: 'Diecisiete', birth_date: `${currentYear - 17}-07-20` },
+        ],
+      },
+    });
+    assert.equal(twoMinors.status, 400);
+    assert.equal(twoMinors.data.code, 'UNDERAGE_BLOCKED');
+
+    // HU-3.2: Adulto acompañado de un menor en la misma habitación Matrimonial
+    const adultAndMinor = await api('/api/stays/checkin', {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        room_id: roomMatrimonial.id,
+        modality: 'HORAS',
+        quantity: 2,
+        payment_method: 'EFECTIVO',
+        guests: [
+          { dni: '72345678', first_name: 'Luis Alberto', last_name: 'Ramírez Paredes', birth_date: '1994-05-14' },
+          { dni: '88883333', first_name: 'Acompañante', last_name: 'Menor', birth_date: `${currentYear - 17}-08-15` },
+        ],
+      },
+    });
+    assert.equal(adultAndMinor.status, 400);
+    assert.equal(adultAndMinor.data.code, 'UNDERAGE_BLOCKED');
+
+    // HU-3.3: Exceso de aforo (3 personas en Matrimonial de máx. 2)
     const mismatch = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -295,6 +380,7 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(mismatch.status, 400);
     assert.equal(mismatch.data.code, 'CAPACITY_MISMATCH');
 
+    // HU-3.1: DNI duplicado dentro del mismo Check-in
     const dupDni = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -312,7 +398,17 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(dupDni.status, 400);
   });
 
-  it('HU-4.1, HU-4.2, HU-4.4, HU-5.2, HU-5.3, HU-2.4 y HU-1.3: Flujo completo Check-in -> Upgrade -> Penalidad -> Check-out -> Limpieza -> Cierre de Caja', async () => {
+  /**
+   * PRUEBA 7 — Flujo operativo completo (HU-4.1, HU-4.2, HU-4.4, HU-5.2, HU-5.3, HU-2.4 y HU-1.3).
+   * Qué prueba:
+   * - Check-in Por Horas (2h en Hab. 201 = S/ 56 vía Efectivo) y bloqueo de desactivar habitación ocupada.
+   * - Upgrade de Horas a Día cobrando diferencial exacto (S/ 120 - S/ 56 = S/ 64 vía Yape/Plin).
+   * - HU-5.2 (Tolerancia vs Penalidad): Primero valida 10 min de retraso (<= 15 min tolerancia) confirmando extraHours === 0 y overtimeAmount === 0;
+   *   luego simula 40 min de retraso (> 15 min) confirmando 1 hora extra = S/ 28.
+   * - Check-out cobrando penalidad vía Tarjeta, generación de ticket desglosado, triggers antifraude en payments/stays y paso atómico a EN_LIMPIEZA.
+   * - Bloqueo de Check-in en EN_LIMPIEZA, confirmación manual a DISPONIBLE y Cierre de Caja con cuadre exacto (S/ 56 + S/ 64 + S/ 28 = S/ 148) e inmutabilidad.
+   */
+  it('HU-4.1, HU-4.2, HU-4.4, HU-5.2, HU-5.3, HU-2.4 y HU-1.3: Flujo completo Check-in -> Upgrade -> Tolerancia/Penalidad -> Check-out -> Limpieza -> Cierre de Caja', async () => {
     const roomsRes = await api('/api/rooms', { token: recepToken });
     const room201 = roomsRes.data.rooms.find((r) => r.room_number === '201'); // S/ 28/h, S/ 120/día
 
@@ -351,7 +447,15 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(upgrade.data.stay.modality, 'DIAS');
     assert.equal(upgrade.data.stay.upgraded_from_hours, 1);
 
-    // Simular vencimiento de 40 minutos (> 15 min de tolerancia -> 1 hora extra = S/ 28)
+    // HU-5.2 (dentro de tolerancia): 10 minutos de retraso <= 15 min -> S/ 0.00 de penalidad
+    const withinToleranceIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    sqliteDb.prepare('UPDATE stays SET expected_check_out_at = ? WHERE id = ?').run(withinToleranceIso, stayId);
+
+    const tolerancePreview = await api(`/api/stays/${stayId}`, { token: recepToken });
+    assert.equal(tolerancePreview.data.stay.penalty.extraHours, 0);
+    assert.equal(tolerancePreview.data.stay.penalty.overtimeAmount, 0);
+
+    // HU-5.2 (superando tolerancia): 40 minutos de retraso > 15 min -> 1 hora extra = S/ 28
     const pastIso = new Date(Date.now() - 40 * 60 * 1000).toISOString();
     sqliteDb.prepare('UPDATE stays SET expected_check_out_at = ? WHERE id = ?').run(pastIso, stayId);
 
@@ -423,6 +527,57 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     }, /No se permite eliminar turnos de caja/);
   });
 
+  /**
+   * PRUEBA 8 — HU-4.3 / RF-4.3 (Check-in directo en modalidad Por Días con hora de corte).
+   * Qué prueba:
+   * - Abre un nuevo turno de caja tras el cierre anterior (sin alterar el cuadre ya cerrado).
+   * - Registra una estadía directa de 2 días en la Hab. 401 (S/ 120/día -> S/ 240).
+   * - Verifica que modality sea 'DIAS', que expected_check_out_at se calcule con la hora estándar de corte del hotel (12:00 PM Perú = 17:00 UTC)
+   *   y que la Hab. 401 pase automáticamente al estado OCUPADA.
+   */
+  it('HU-4.3: Check-in directo Por Días (2 días en Hab. 401 = S/ 240) asigna hora de corte y estado OCUPADA', async () => {
+    const newShift = await api('/api/cash-shifts/open', {
+      method: 'POST',
+      token: recepToken,
+      body: { opening_notes: 'Turno tarde prueba Por Días' },
+    });
+    assert.equal(newShift.status, 201);
+
+    const roomsRes = await api('/api/rooms', { token: recepToken });
+    const room401 = roomsRes.data.rooms.find((r) => r.room_number === '401'); // S/ 120/día
+    assert.ok(room401, 'La Hab. 401 creada en HU-2.1 debe existir');
+
+    const checkInDays = await api('/api/stays/checkin', {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        room_id: room401.id,
+        modality: 'DIAS',
+        quantity: 2,
+        payment_method: 'EFECTIVO',
+        guests: [{ dni: '70112233', first_name: 'Jorge Diego', last_name: 'Salazar Vargas', birth_date: '1998-08-21' }],
+      },
+    });
+
+    assert.equal(checkInDays.status, 201);
+    assert.equal(checkInDays.data.stay.modality, 'DIAS');
+    assert.equal(checkInDays.data.stay.quantity, 2);
+    assert.equal(checkInDays.data.stay.base_amount, 240);
+    assert.ok(checkInDays.data.stay.expected_check_out_at);
+    // Hora de corte estándar 12:00 PM Perú (UTC-5) equivale a 17:00:00.000Z
+    assert.match(checkInDays.data.stay.expected_check_out_at, /T17:00:00\.000Z$/);
+
+    const roomsAfter = await api('/api/rooms', { token: recepToken });
+    const updated401 = roomsAfter.data.rooms.find((r) => r.room_number === '401');
+    assert.equal(updated401.status, 'OCUPADA');
+  });
+
+  /**
+   * PRUEBA 9 — Gestión de usuarios por Administrador con criptografía Web Crypto PBKDF2-SHA256.
+   * Qué prueba:
+   * - Que el Administrador pueda registrar un nuevo recepcionista con contraseña hasheada mediante Web Crypto PBKDF2.
+   * - Que el usuario recién creado pueda iniciar sesión exitosamente con su nueva contraseña y reciba su rol RECEPCIONISTA.
+   */
   it('Admin puede crear usuarios nuevos con PBKDF2 Web Crypto e iniciar sesión con ellos', async () => {
     const created = await api('/api/auth/users', {
       method: 'POST',

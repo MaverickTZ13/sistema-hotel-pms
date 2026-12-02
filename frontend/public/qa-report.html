@@ -243,12 +243,12 @@
       </div>
       <div class="kpi">
         <div class="kpi-label">Ejecución Automatizada</div>
-        <div class="kpi-value">1198 ms</div>
+        <div class="kpi-value">1156 ms</div>
         <div class="kpi-sub">BD aislada con schema.sql + 7 triggers D1</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Última Ejecución (Perú)</div>
-        <div class="kpi-value" style="font-size: 1.08rem; margin-top: 0.45rem;">01/12/2026, 06:34:22 p. m.</div>
+        <div class="kpi-value" style="font-size: 1.08rem; margin-top: 0.45rem;">01/12/2026, 07:05:25 p. m.</div>
         <div class="kpi-sub">Suite externa: sistema-hotel-pms-qa</div>
       </div>
     </section>
@@ -303,7 +303,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">API devolvió 401 en /api/rooms, /api/audit y /api/settings sin sesión; App.jsx redirige rutas internas a /login.</div>
           </td>
-          <td class="col-time">47.2 ms</td>
+          <td class="col-time">24.8 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -320,7 +320,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">3 intentos fallidos devolvieron HTTP 401 con mensaje idéntico: &quot;Usuario o contraseña incorrectos.&quot;.</div>
           </td>
-          <td class="col-time">42.5 ms</td>
+          <td class="col-time">41.3 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -337,7 +337,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">API devolvió 403 en /api/audit, POST /api/rooms y PUT /api/settings; UI oculta menús Admin y renderiza &quot;Acceso denegado&quot;.</div>
           </td>
-          <td class="col-time">42.0 ms</td>
+          <td class="col-time">44.5 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -352,9 +352,9 @@
           </td>
           <td class="col-expected">No existe opción de eliminar ni editar ingresos; en Admin figura el registro inmutable con usuario, hora del servidor, habitación y acción.</td>
           <td class="col-evidence">
-            <div class="evidence-ok">Endpoints DELETE devolvieron 404; 4 triggers D1 bloquearon UPDATE/DELETE; Admin auditó CHECK_IN en Hab. 101 (2026-12-01T23:34:22.372Z).</div>
+            <div class="evidence-ok">Endpoints DELETE devolvieron 404; 4 triggers D1 bloquearon UPDATE/DELETE; Admin auditó CHECK_IN en Hab. 101 (2026-12-02T00:05:25.819Z).</div>
           </td>
-          <td class="col-time">81.7 ms</td>
+          <td class="col-time">82.8 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -371,7 +371,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">HTTP 409 (CASH_SHIFT_REQUIRED): &quot;Debe abrir caja antes de registrar ingresos.&quot;.</div>
           </td>
-          <td class="col-time">41.6 ms</td>
+          <td class="col-time">38.8 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -388,7 +388,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Cierre exacto: Efectivo S/ 36.00 + Yape/Plin S/ 54.00 + Tarjeta S/ 50.00 = S/ 140.00; triggers bloquearon UPDATE/DELETE.</div>
           </td>
-          <td class="col-time">46.1 ms</td>
+          <td class="col-time">45.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -405,7 +405,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Duplicada 101 -&gt; HTTP 409 (&quot;El número de habitación ya existe (Hab. 101).&quot;); piso/categoría vacíos -&gt; HTTP 400; UI resalta campos vacíos en rojo (#dc2626).</div>
           </td>
-          <td class="col-time">40.4 ms</td>
+          <td class="col-time">38.1 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -422,7 +422,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">HTTP 409 al intentar desactivar Hab. 201 Ocupada: &quot;No se puede desactivar una habitación ocupada.&quot;.</div>
           </td>
-          <td class="col-time">75.6 ms</td>
+          <td class="col-time">76.7 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -439,7 +439,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Los 5 casos inválidos (vacía, -20, 0, &quot;cien&quot;, día negativo) fueron rechazados con HTTP 400.</div>
           </td>
-          <td class="col-time">39.6 ms</td>
+          <td class="col-time">38.8 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -456,7 +456,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Incluso enviando max_capacity=99, backend impuso Simple=1, Matrimonial=2, Doble=2, Triple=3; input UI bloqueado (readOnly).</div>
           </td>
-          <td class="col-time">39.5 ms</td>
+          <td class="col-time">39.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -473,7 +473,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Check-in sobre Hab. 101 en EN_LIMPIEZA bloqueado (HTTP 409); solo /mark-available permitió volver a DISPONIBLE.</div>
           </td>
-          <td class="col-time">43.9 ms</td>
+          <td class="col-time">41.1 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -490,7 +490,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Todos los formatos inválidos (10 dígitos, 7 dígitos, alfanumérico, vacío) rechazados con HTTP 400; UI filtra a 8 dígitos.</div>
           </td>
-          <td class="col-time">40.2 ms</td>
+          <td class="col-time">44.1 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -507,7 +507,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">HTTP 400 al duplicar DNI 74125896 en Hab. 201: &quot;No se puede registrar el mismo DNI dos veces en la misma habitación (74125896).&quot;.</div>
           </td>
-          <td class="col-time">38.5 ms</td>
+          <td class="col-time">38.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -524,7 +524,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">HTTP 400 (UNDERAGE_BLOCKED): &quot;No se permite el ingreso a menores de 18 años. El titular (DNI 81111111, 16 años según fecha del servidor) es menor de edad.&quot;; Hab. 201 permaneció DISPONIBLE.</div>
           </td>
-          <td class="col-time">38.4 ms</td>
+          <td class="col-time">38.8 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -541,7 +541,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Acompañante nacido el 2008-12-02 (cumple 18 mañana) bloqueó todo el Check-in con HTTP 400 (UNDERAGE_BLOCKED).</div>
           </td>
-          <td class="col-time">37.8 ms</td>
+          <td class="col-time">39.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -558,7 +558,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">2 personas en Simple y 3 personas en Matrimonial rechazados con HTTP 400 (CAPACITY_MISMATCH).</div>
           </td>
-          <td class="col-time">39.2 ms</td>
+          <td class="col-time">40.8 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -575,7 +575,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">DNI 72345678 autocompletó &quot;Luis Alberto Ramírez Paredes&quot; (32 años); DNI nuevo 79998877 devolvió found=false sin error.</div>
           </td>
-          <td class="col-time">36.6 ms</td>
+          <td class="col-time">37.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -592,7 +592,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Modalidad vacía y cantidad 0 -&gt; HTTP 400; doble clic simultáneo generó 1 sola estadía (201 + 409) y 1 único pago.</div>
           </td>
-          <td class="col-time">46.0 ms</td>
+          <td class="col-time">43.4 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -609,7 +609,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Salida exacta +3h persistida en D1; tras recarga (F5) el contador muestra 03:00:00 → 02:59:50 tras 10s sin reiniciarse.</div>
           </td>
-          <td class="col-time">39.2 ms</td>
+          <td class="col-time">40.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -626,7 +626,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Estadía de 2 días fijó salida exacta a +2 días a las 12:00 PM Perú (2026-12-03T17:00:00.000Z).</div>
           </td>
-          <td class="col-time">38.9 ms</td>
+          <td class="col-time">39.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -643,7 +643,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Upgrade 4h (S/ 40) → Día (S/ 90): cobró diferencial exacto S/ 50.00, 1 sola estadía, salida a 12:00 PM y evento UPGRADE_POR_DIA auditado.</div>
           </td>
-          <td class="col-time">77.6 ms</td>
+          <td class="col-time">76.5 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -660,7 +660,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">14 min restantes → estado &quot;por-vencer&quot; (Naranja, 00:14:00); 25 min vencida → &quot;vencida&quot; (Rojo Parpadeante con +00:25:00).</div>
           </td>
-          <td class="col-time">9.2 ms</td>
+          <td class="col-time">0.4 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -677,7 +677,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Con 10 min retraso: recargo S/ 0.00 (0h extra); con 25 min retraso: 1 Hora Extra desglosada de S/ 28.00.</div>
           </td>
-          <td class="col-time">41.6 ms</td>
+          <td class="col-time">40.7 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -694,7 +694,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Sin medio de pago -&gt; HTTP 400; con Yape/Plin -&gt; ticket B001-000001 (Base S/ 28 + Extra S/ 28 = S/ 56) y Hab. 201 pasó a EN_LIMPIEZA.</div>
           </td>
-          <td class="col-time">42.4 ms</td>
+          <td class="col-time">41.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -711,7 +711,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Dashboard expone Hab. 101 (OCUPADA con temporizador), 102 (EN_LIMPIEZA) y 103 (DISPONIBLE); acciones contextuales verificadas en DashboardPage.jsx.</div>
           </td>
-          <td class="col-time">43.0 ms</td>
+          <td class="col-time">43.1 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -728,7 +728,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Contadores exactos verificados (Todas=12, Disponibles=12, Ocupadas=0, Por Limpiar=0) con estado vacío manejado limpiamente en UI.</div>
           </td>
-          <td class="col-time">36.7 ms</td>
+          <td class="col-time">37.8 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
           </tbody>
@@ -738,7 +738,7 @@
 
     <footer class="footer-note">
       <span>Generado automáticamente por <strong>sistema-hotel-pms-qa/run-qa.mjs</strong> contra el código real del sistema.</span>
-      <span>ISO timestamp: 2026-12-01T23:34:22.134Z</span>
+      <span>ISO timestamp: 2026-12-02T00:05:25.619Z</span>
     </footer>
   </div>
 

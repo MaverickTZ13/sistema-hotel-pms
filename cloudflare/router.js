@@ -27,6 +27,7 @@ import {
   handleCheckIn,
   handleCheckOut,
   handleGetStayById,
+  handleUpdateStayGuest,
   handleUpgradeStay,
 } from './routes/stays.js';
 import { handleListAuditLogs } from './routes/audit.js';
@@ -137,6 +138,10 @@ export async function handleApiRequest(request, env) {
     // Stays
     if (path === '/api/stays/checkin' && method === 'POST') {
       return await handleCheckIn(request, env);
+    }
+    const stayGuestItemMatch = /^\/api\/stays\/(\d+)\/guests\/(\d+)$/.exec(path);
+    if (stayGuestItemMatch && method === 'PUT') {
+      return await handleUpdateStayGuest(request, env, stayGuestItemMatch[1], stayGuestItemMatch[2]);
     }
     const stayGuestsMatch = /^\/api\/stays\/(\d+)\/guests$/.exec(path);
     if (stayGuestsMatch && method === 'POST') {

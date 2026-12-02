@@ -823,4 +823,51 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(auditAdd.status, 200);
     assert.equal(auditAdd.data.logs.length, 1);
   });
+
+  /**
+   * PRUEBA 17 — CP-34 (Corrección de nombre/datos de huésped en estadía activa con auditoría).
+   * Qué prueba:
+   * - Que se puedan corregir nombres/apellidos mal escritos de un huésped en estadía activa vía PUT /api/stays/:id/guests/:guestId.
+   * - Que el cambio quede registrado como EDITAR_HUESPED en la bitácora con valor anterior y nuevo.
+   * - Que se rechace modificar al titular a una fecha futura o menor de 18 años (HTTP 400).
+   */
+  it('CP-34: Permite corregir nombres/datos de un huésped en estadía activa auditando el cambio y manteniendo reglas de edad', async () => {
+    const roomsRes = await api('/api/rooms', { token: recepToken });
+    const room401 = roomsRes.data.rooms.find((r) => r.room_number === '401');
+    const stayId = room401.active_stay.id;
+    const titular = room401.active_stay.guests.find((g) => g.is_titular);
+    const companion = room401.active_stay.guests.find((g) => !g.is_titular);
+
+    // Corregir nombre del acompañante -> 200
+    const updated = await api(`/api/stays/${stayId}/guests/${companion.id}`, {
+      method: 'PUT',
+      token: recepToken,
+      body: {
+        first_name: 'Camila Sofía',
+        last_name: 'Rojas Vela',
+        birth_date: '1997-04-12',
+      },
+    });
+    assert.equal(updated.status, 200);
+    const updatedComp = updated.data.stay.guests.find((g) => g.id === companion.id);
+    assert.equal(updatedComp.first_name, 'Camila Sofía');
+
+    // Bloquear cambio del titular a menor de 18 -> 400 UNDERAGE_BLOCKED
+    const currentYear = new Date().getUTCFullYear();
+    const badTitular = await api(`/api/stays/${stayId}/guests/${titular.id}`, {
+      method: 'PUT',
+      token: recepToken,
+      body: {
+        first_name: titular.first_name,
+        last_name: titular.last_name,
+        birth_date: `${currentYear - 16}-08-21`,
+      },
+    });
+    assert.equal(badTitular.status, 400);
+    assert.equal(badTitular.data.code, 'UNDERAGE_BLOCKED');
+
+    const auditEdit = await api('/api/audit?action=EDITAR_HUESPED&room_number=401', { token: adminToken });
+    assert.equal(auditEdit.status, 200);
+    assert.equal(auditEdit.data.logs.length, 1);
+  });
 });

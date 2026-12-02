@@ -798,3 +798,83 @@ export async function handleAddStayGuest(request, env, idParam) {
   const updatedStay = await getStayFullDetails(env.DB, stayId);
   return jsonResponse({ stay: updatedStay, server_time: nowIso }, 201);
 }
+
+// PUT /api/stays/:id/guests/:guestId — Corregir nombres, apellidos o fecha de nacimiento de un huésped en estadía activa (DNI inmutable + auditoría)
+export async function handleUpdateStayGuest(request, env, stayIdParam, guestIdParam) {
+  const user = await authenticate(request, env);
+  const stayId = Number(stayIdParam);
+  const guestId = Number(guestIdParam);
+  const body = await readJsonBody(request);
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const stay = await getStayFullDetails(env.DB, stayId);
+  if (!stay || stay.status !== 'ACTIVE') {
+    throw new HttpError(404, 'Estadía activa no encontrada.');
+  }
+
+  const targetGuest = stay.guests.find((g) => Number(g.id) === guestId);
+  if (!targetGuest) {
+    throw new HttpError(404, 'Huésped no encontrado en esta estadía.');
+  }
+
+  const firstName = String(body?.first_name ?? '').trim();
+  const lastName = String(body?.last_name ?? '').trim();
+  const birthDate = String(body?.birth_date ?? targetGuest.birth_date).trim();
+
+  if (!firstName || !lastName) {
+    throw new HttpError(400, 'Nombres y apellidos son obligatorios.');
+  }
+  if (!birthDate) {
+    throw new HttpError(400, 'La fecha de nacimiento es obligatoria.');
+  }
+
+  const age = calculateAgeServerSide(birthDate, now);
+  if (age === null) {
+    throw new HttpError(400, 'Fecha de nacimiento inválida.', 'INVALID_BIRTH_DATE');
+  }
+  if (age < 0) {
+    throw new HttpError(400, 'La fecha de nacimiento no puede ser futura.', 'INVALID_BIRTH_DATE');
+  }
+  if (age > 125) {
+    throw new HttpError(400, 'Fecha de nacimiento fuera de rango.', 'INVALID_BIRTH_DATE');
+  }
+
+  const allowsMinorCompanion = ['Matrimonial', 'Doble', 'Triple'].includes(stay.category);
+  if (targetGuest.is_titular && age < 18) {
+    throw new HttpError(
+      400,
+      'El huésped titular debe ser mayor de 18 años. No se puede asignar una fecha menor de edad al titular.',
+      'UNDERAGE_BLOCKED'
+    );
+  }
+  if (!targetGuest.is_titular && age < 18 && !allowsMinorCompanion) {
+    throw new HttpError(
+      400,
+      'No se permite el ingreso a menores de 18 años en esta categoría de habitación.',
+      'UNDERAGE_BLOCKED'
+    );
+  }
+
+  const prevSummary = `${targetGuest.first_name} ${targetGuest.last_name} (${targetGuest.birth_date})`;
+  const nextSummary = `${firstName} ${lastName} (${birthDate})`;
+
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE guests
+       SET first_name = ?, last_name = ?, birth_date = ?, updated_at = ?
+       WHERE id = ?`
+    ).bind(firstName, lastName, birthDate, nowIso, guestId),
+    buildAuditStatement(env.DB, {
+      user,
+      roomId: stay.room_id,
+      roomNumber: stay.room_number,
+      action: 'EDITAR_HUESPED',
+      details: `${user.full_name} corrigió datos del huésped DNI ${targetGuest.dni} en Hab. ${stay.room_number}: "${prevSummary}" → "${nextSummary}".`,
+      createdAt: nowIso,
+    }),
+  ]);
+
+  const updatedStay = await getStayFullDetails(env.DB, stayId);
+  return jsonResponse({ stay: updatedStay, server_time: nowIso });
+}

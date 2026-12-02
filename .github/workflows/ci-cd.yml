@@ -37,7 +37,7 @@ jobs:
           npm test
           {
             echo "### Resultados de CI — Hotel Pacífico Real (PMS)"
-            echo "- **Pruebas automatizadas (`tests/api.test.js`):** Aprobadas (16/16 bloques, 19 HUs, casos borde CP-27..CP-33 y 7 triggers antifraude de \`schema.sql\`)"
+            echo "- **Pruebas automatizadas (`tests/api.test.js`):** Aprobadas (17/17 bloques, 19 HUs, casos borde CP-27..CP-34 y 7 triggers antifraude de \`schema.sql\`)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Auditar compatibilidad Cloudflare Workers (sin APIs exclusivas de Node)

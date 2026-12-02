@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Users,
   UserPlus,
+  Edit2,
   CheckCircle2,
   Receipt,
   ShieldAlert,
@@ -35,6 +36,7 @@ export default function StayDetailModal({
   serverNowMs,
   onClose,
   onGuestAdded,
+  onGuestUpdated,
   onUpgraded,
   onCheckedOut,
   onNeedOpenShift,
@@ -49,6 +51,8 @@ export default function StayDetailModal({
   const [showAddGuest, setShowAddGuest] = useState(false);
   const [newGuest, setNewGuest] = useState(EMPTY_COMPANION);
   const [addingGuest, setAddingGuest] = useState(false);
+  const [editingGuest, setEditingGuest] = useState(null);
+  const [savingGuestEdit, setSavingGuestEdit] = useState(false);
 
   const stayId = room.active_stay?.id;
 
@@ -191,6 +195,72 @@ export default function StayDetailModal({
     }
   }
 
+  const editGuestEval = editingGuest
+    ? validateBirthDateClient(editingGuest.birth_date, serverNowMs)
+    : { valid: false, isFuture: false, isTooOld: false, age: null };
+  const editGuestIsFuture = Boolean(editingGuest?.birth_date) && editGuestEval.isFuture;
+  const editGuestIsInvalid =
+    Boolean(editingGuest?.birth_date) && !editGuestEval.valid && !editGuestEval.isFuture;
+  const editGuestAge = editGuestEval.valid ? editGuestEval.age : null;
+  const editTitularMinorBlocked =
+    Boolean(editingGuest?.is_titular) && editGuestAge !== null && editGuestAge < 18;
+
+  function startEditGuest(g) {
+    setError('');
+    setShowAddGuest(false);
+    setEditingGuest({
+      id: g.id,
+      dni: g.dni,
+      is_titular: Boolean(g.is_titular),
+      first_name: g.first_name,
+      last_name: g.last_name,
+      birth_date: g.birth_date,
+    });
+  }
+
+  async function handleSaveGuestEdit(e) {
+    e.preventDefault();
+    if (!editingGuest) return;
+    setError('');
+
+    if (!editingGuest.first_name.trim() || !editingGuest.last_name.trim() || !editingGuest.birth_date) {
+      setError('Nombres, apellidos y fecha de nacimiento son obligatorios.');
+      return;
+    }
+    const ev = validateBirthDateClient(editingGuest.birth_date, serverNowMs);
+    if (!ev.valid) {
+      setError(
+        ev.isFuture
+          ? 'La fecha de nacimiento no puede ser futura.'
+          : 'La fecha de nacimiento es inválida.'
+      );
+      return;
+    }
+    if (editingGuest.is_titular && ev.age < 18) {
+      setError('El huésped titular debe ser mayor de 18 años.');
+      return;
+    }
+
+    setSavingGuestEdit(true);
+    try {
+      const res = await apiFetch(`/api/stays/${stayId}/guests/${editingGuest.id}`, {
+        method: 'PUT',
+        body: {
+          first_name: editingGuest.first_name.trim(),
+          last_name: editingGuest.last_name.trim(),
+          birth_date: editingGuest.birth_date,
+        },
+      });
+      setEditingGuest(null);
+      await loadDetail();
+      if (onGuestUpdated) onGuestUpdated(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingGuestEdit(false);
+    }
+  }
+
   const remainingSec = detail
     ? Math.floor((new Date(detail.expected_check_out_at).getTime() - serverNowMs) / 1000)
     : 0;
@@ -323,25 +393,144 @@ export default function StayDetailModal({
                 </div>
 
                 {detail.guests.map((g) => (
-                  <div
-                    key={g.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: '0.84rem',
-                      padding: '0.3rem 0',
-                      borderBottom: '1px solid #f1f5f9',
-                    }}
-                  >
-                    <span>
-                      <strong>
-                        {g.first_name} {g.last_name}
-                      </strong>{' '}
-                      {g.is_titular ? '(Titular)' : '(Acompañante)'}
-                    </span>
-                    <span style={{ color: '#64748b' }}>
-                      DNI: <code>{g.dni}</code> · Nac: {g.birth_date}
-                    </span>
+                  <div key={g.id} style={{ borderBottom: '1px solid #f1f5f9', padding: '0.35rem 0' }}>
+                    {editingGuest?.id === g.id ? (
+                      <form
+                        onSubmit={handleSaveGuestEdit}
+                        noValidate
+                        style={{
+                          padding: '0.75rem',
+                          background: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '10px',
+                          marginTop: '0.25rem',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e293b', marginBottom: '0.5rem' }}>
+                          Corregir datos — DNI <code>{g.dni}</code> {g.is_titular ? '(Titular · ≥ 18 años)' : '(Acompañante)'}
+                        </div>
+                        <div className="form-grid">
+                          <div className="form-field">
+                            <label>Nombres *</label>
+                            <input
+                              type="text"
+                              value={editingGuest.first_name}
+                              onChange={(e) =>
+                                setEditingGuest((prev) => ({ ...prev, first_name: e.target.value }))
+                              }
+                              required
+                            />
+                          </div>
+                          <div className="form-field">
+                            <label>Apellidos *</label>
+                            <input
+                              type="text"
+                              value={editingGuest.last_name}
+                              onChange={(e) =>
+                                setEditingGuest((prev) => ({ ...prev, last_name: e.target.value }))
+                              }
+                              required
+                            />
+                          </div>
+                          <div className="form-field">
+                            <label>DNI (bloqueado)</label>
+                            <input type="text" value={editingGuest.dni} readOnly />
+                          </div>
+                          <div className="form-field">
+                            <label>
+                              Fecha de Nacimiento *{' '}
+                              {editGuestIsFuture && (
+                                <span style={{ color: '#dc2626' }}>(Fecha futura inválida)</span>
+                              )}
+                              {editGuestIsInvalid && (
+                                <span style={{ color: '#dc2626' }}>(Fecha inválida)</span>
+                              )}
+                              {editGuestAge !== null && (
+                                <span style={{ color: editTitularMinorBlocked ? '#dc2626' : '#059669' }}>
+                                  ({editGuestAge} {editGuestAge === 1 ? 'año' : 'años'})
+                                </span>
+                              )}
+                            </label>
+                            <input
+                              type="date"
+                              min="1900-01-01"
+                              max={todayPeruIso}
+                              value={editingGuest.birth_date}
+                              onChange={(e) =>
+                                setEditingGuest((prev) => ({ ...prev, birth_date: e.target.value }))
+                              }
+                              style={
+                                editGuestIsFuture || editGuestIsInvalid || editTitularMinorBlocked
+                                  ? { borderColor: '#dc2626', background: '#fef2f2' }
+                                  : undefined
+                              }
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        {editTitularMinorBlocked && (
+                          <div className="alert-box alert-error" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+                            <AlertTriangle size={15} />
+                            <span>El huésped titular debe ser mayor de 18 años.</span>
+                          </div>
+                        )}
+
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.65rem' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setEditingGuest(null)}
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="submit"
+                            className="btn btn-primary btn-sm"
+                            disabled={
+                              savingGuestEdit ||
+                              editGuestIsFuture ||
+                              editGuestIsInvalid ||
+                              editTitularMinorBlocked
+                            }
+                          >
+                            {savingGuestEdit ? 'Guardando...' : 'Guardar Cambios'}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          fontSize: '0.84rem',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span>
+                          <strong>
+                            {g.first_name} {g.last_name}
+                          </strong>{' '}
+                          {g.is_titular ? '(Titular)' : '(Acompañante)'}
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                          <span style={{ color: '#64748b' }}>
+                            DNI: <code>{g.dni}</code> · Nac: {g.birth_date}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem' }}
+                            onClick={() => startEditGuest(g)}
+                            title="Corregir nombres, apellidos o fecha de nacimiento"
+                          >
+                            <Edit2 size={12} /> Editar
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
 

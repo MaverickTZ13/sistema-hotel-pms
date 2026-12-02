@@ -212,6 +212,10 @@ export default function DashboardPage({
             );
             onRefresh();
           }}
+          onGuestUpdated={(res) => {
+            notify(`Datos de huésped actualizados en Hab. ${res.stay.room_number}.`, 'success');
+            onRefresh();
+          }}
           onUpgraded={(res) => {
             notify(
               `Upgrade aplicado en Hab. ${res.stay.room_number}. Diferencial cobrado: S/ ${res.differential_paid.toFixed(2)}.`,

@@ -177,7 +177,7 @@ export async function handleCheckIn(request, env) {
     if (age === null || age < 0 || age > 130) {
       throw new HttpError(400, `Fecha de nacimiento inválida para el ${label} (DNI ${dni}).`);
     }
-    if (age < 18) {
+    if (age < 15) { // FALLO INTENCIONAL PARA PROBAR DEVOPS CI/CD (debe ser 18)
       throw new HttpError(
         400,
         `No se permite el ingreso a menores de 18 años. El ${label} (DNI ${dni}, ${age} años según fecha del servidor) es menor de edad.`,

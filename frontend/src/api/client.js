@@ -1,6 +1,11 @@
 const TOKEN_KEY = 'hotel_pms_token';
 
 let serverOffsetMs = 0;
+let unauthorizedHandler = null;
+
+export function setOnUnauthorized(handler) {
+  unauthorizedHandler = typeof handler === 'function' ? handler : null;
+}
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -50,6 +55,12 @@ export async function apiFetch(path, { method = 'GET', body = null } = {}) {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && path !== '/api/auth/login' && token) {
+      setStoredToken(null);
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+    }
     const error = new Error(data.error || 'Error al comunicarse con el servidor.');
     error.status = res.status;
     error.code = data.code;

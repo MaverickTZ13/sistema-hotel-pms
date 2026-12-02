@@ -1,4 +1,4 @@
-import { corsPreflightResponse, HttpError, jsonResponse } from './http.js';
+import { corsPreflightResponse, HttpError, jsonResponse, parsePositiveInt } from './http.js';
 import {
   handleCreateUser,
   handleListUsers,
@@ -41,7 +41,7 @@ function normalizePath(pathname) {
 
 export async function handleApiRequest(request, env) {
   if (request.method === 'OPTIONS') {
-    return corsPreflightResponse();
+    return corsPreflightResponse(request);
   }
 
   try {
@@ -58,12 +58,17 @@ export async function handleApiRequest(request, env) {
 
     // Health check
     if (path === '/api/health' && method === 'GET') {
-      return jsonResponse({
-        status: 'ok',
-        runtime: 'cloudflare-pages-functions',
-        database: 'cloudflare-d1',
-        server_time: new Date().toISOString(),
-      });
+      return jsonResponse(
+        {
+          status: 'ok',
+          runtime: 'cloudflare-pages-functions',
+          database: 'cloudflare-d1',
+          server_time: new Date().toISOString(),
+        },
+        200,
+        {},
+        request
+      );
     }
 
     // Auth
@@ -106,7 +111,7 @@ export async function handleApiRequest(request, env) {
     }
     const shiftIdMatch = /^\/api\/cash-shifts\/(\d+)$/.exec(path);
     if (shiftIdMatch && method === 'GET') {
-      return await handleGetCashShiftById(request, env, shiftIdMatch[1]);
+      return await handleGetCashShiftById(request, env, parsePositiveInt(shiftIdMatch[1], 'ID de turno'));
     }
 
     // Rooms
@@ -118,15 +123,15 @@ export async function handleApiRequest(request, env) {
     }
     const roomActiveMatch = /^\/api\/rooms\/(\d+)\/active$/.exec(path);
     if (roomActiveMatch && method === 'PATCH') {
-      return await handleToggleRoomActive(request, env, roomActiveMatch[1]);
+      return await handleToggleRoomActive(request, env, parsePositiveInt(roomActiveMatch[1], 'ID de habitación'));
     }
     const roomAvailableMatch = /^\/api\/rooms\/(\d+)\/mark-available$/.exec(path);
     if (roomAvailableMatch && method === 'POST') {
-      return await handleMarkRoomAvailable(request, env, roomAvailableMatch[1]);
+      return await handleMarkRoomAvailable(request, env, parsePositiveInt(roomAvailableMatch[1], 'ID de habitación'));
     }
     const roomIdMatch = /^\/api\/rooms\/(\d+)$/.exec(path);
     if (roomIdMatch && method === 'PUT') {
-      return await handleUpdateRoom(request, env, roomIdMatch[1]);
+      return await handleUpdateRoom(request, env, parsePositiveInt(roomIdMatch[1], 'ID de habitación'));
     }
 
     // Guests
@@ -141,23 +146,28 @@ export async function handleApiRequest(request, env) {
     }
     const stayGuestItemMatch = /^\/api\/stays\/(\d+)\/guests\/(\d+)$/.exec(path);
     if (stayGuestItemMatch && method === 'PUT') {
-      return await handleUpdateStayGuest(request, env, stayGuestItemMatch[1], stayGuestItemMatch[2]);
+      return await handleUpdateStayGuest(
+        request,
+        env,
+        parsePositiveInt(stayGuestItemMatch[1], 'ID de estadía'),
+        parsePositiveInt(stayGuestItemMatch[2], 'ID de huésped')
+      );
     }
     const stayGuestsMatch = /^\/api\/stays\/(\d+)\/guests$/.exec(path);
     if (stayGuestsMatch && method === 'POST') {
-      return await handleAddStayGuest(request, env, stayGuestsMatch[1]);
+      return await handleAddStayGuest(request, env, parsePositiveInt(stayGuestsMatch[1], 'ID de estadía'));
     }
     const stayUpgradeMatch = /^\/api\/stays\/(\d+)\/upgrade$/.exec(path);
     if (stayUpgradeMatch && method === 'POST') {
-      return await handleUpgradeStay(request, env, stayUpgradeMatch[1]);
+      return await handleUpgradeStay(request, env, parsePositiveInt(stayUpgradeMatch[1], 'ID de estadía'));
     }
     const stayCheckoutMatch = /^\/api\/stays\/(\d+)\/checkout$/.exec(path);
     if (stayCheckoutMatch && method === 'POST') {
-      return await handleCheckOut(request, env, stayCheckoutMatch[1]);
+      return await handleCheckOut(request, env, parsePositiveInt(stayCheckoutMatch[1], 'ID de estadía'));
     }
     const stayIdMatch = /^\/api\/stays\/(\d+)$/.exec(path);
     if (stayIdMatch && method === 'GET') {
-      return await handleGetStayById(request, env, stayIdMatch[1]);
+      return await handleGetStayById(request, env, parsePositiveInt(stayIdMatch[1], 'ID de estadía'));
     }
 
     // Audit (solo lectura, solo ADMIN)
@@ -165,15 +175,15 @@ export async function handleApiRequest(request, env) {
       return await handleListAuditLogs(request, env, url);
     }
 
-    return jsonResponse({ error: 'Ruta API no encontrada.' }, 404);
+    return jsonResponse({ error: 'Ruta API no encontrada.' }, 404, {}, request);
   } catch (err) {
     if (err instanceof HttpError) {
       const payload = { error: err.message };
       if (err.code) payload.code = err.code;
-      return jsonResponse(payload, err.statusCode);
+      return jsonResponse(payload, err.statusCode, {}, request);
     }
 
     console.error('[HotelPMS Cloudflare Function Error]', err);
-    return jsonResponse({ error: 'Error interno del servidor.' }, 500);
+    return jsonResponse({ error: 'Error interno del servidor.' }, 500, {}, request);
   }
 }

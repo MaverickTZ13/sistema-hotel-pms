@@ -1,5 +1,6 @@
+import { HttpError } from './http.js';
+
 export const DEFAULTS = Object.freeze({
-  JWT_SECRET: 'hotel-pms-antifraude-secret-key-2026',
   JWT_EXPIRES_IN: '12h',
   TIMEZONE: 'America/Lima',
   TIMEZONE_OFFSET_MINUTES: -300, // UTC-5 (Perú, sin horario de verano)
@@ -7,9 +8,21 @@ export const DEFAULTS = Object.freeze({
   DEFAULT_TOLERANCE_MINUTES: 15,
 });
 
+/**
+ * Política Fail-Closed para JWT_SECRET:
+ * nunca firma ni verifica tokens con un secreto por defecto embebido en código fuente.
+ */
 export function getRuntimeConfig(env = {}) {
+  const secret = String(env?.JWT_SECRET || '').trim();
+  if (secret.length < 16) {
+    throw new HttpError(
+      500,
+      'Configuración de seguridad incompleta: falta JWT_SECRET (mínimo 16 caracteres) en el entorno.'
+    );
+  }
+
   return {
-    JWT_SECRET: env.JWT_SECRET || DEFAULTS.JWT_SECRET,
+    JWT_SECRET: secret,
     JWT_EXPIRES_IN: env.JWT_EXPIRES_IN || DEFAULTS.JWT_EXPIRES_IN,
     TIMEZONE: env.TIMEZONE || DEFAULTS.TIMEZONE,
     TIMEZONE_OFFSET_MINUTES: DEFAULTS.TIMEZONE_OFFSET_MINUTES,

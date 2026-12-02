@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
-import { apiFetch, getStoredToken, setStoredToken } from './api/client.js';
+import { apiFetch, getStoredToken, setOnUnauthorized, setStoredToken } from './api/client.js';
 import { useServerClock } from './hooks/useServerClock.js';
 import Navbar from './components/Navbar.jsx';
 import CashShiftModal from './components/CashShiftModal.jsx';
@@ -72,6 +72,20 @@ export default function App() {
       }
     }
   }, []);
+
+  // Manejo global de expiración de sesión (HTTP 401 desde cualquier pantalla o modal)
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      setUser(null);
+      setActiveShift(null);
+      setRooms([]);
+      setShowShiftModal(false);
+      setActiveTab('dashboard');
+      window.history.replaceState(null, '', '/login');
+      notify('Tu sesión expiró. Por favor vuelve a iniciar sesión.', 'error');
+    });
+    return () => setOnUnauthorized(null);
+  }, [notify]);
 
   // Sincronizar navegación del botón Atrás/Adelante del navegador
   useEffect(() => {

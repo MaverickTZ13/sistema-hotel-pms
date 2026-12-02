@@ -6,30 +6,73 @@ export class HttpError extends Error {
   }
 }
 
-export function buildBaseHeaders(extraHeaders = {}) {
-  return {
+function resolveAllowedOrigin(request) {
+  const origin = request?.headers?.get('origin');
+  if (!origin) return null;
+
+  try {
+    const reqOrigin = new URL(request.url).origin;
+    if (origin === reqOrigin) return origin;
+    const parsed = new URL(origin);
+    if (
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === 'sistema-hotel-pms.pages.dev' ||
+      parsed.hostname.endsWith('.sistema-hotel-pms.pages.dev')
+    ) {
+      return origin;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function buildBaseHeaders(extraHeaders = {}, request = null) {
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'X-Server-Time': new Date().toISOString(),
-    'Access-Control-Allow-Origin': '*',
+    // Hardening HTTP: evitar caché de datos sensibles (DNIs, JWT, caja) y ataques XSS/clickjacking
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    Pragma: 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Expose-Headers': 'X-Server-Time',
     ...extraHeaders,
   };
+
+  const allowedOrigin = resolveAllowedOrigin(request);
+  if (allowedOrigin) {
+    headers['Access-Control-Allow-Origin'] = allowedOrigin;
+    headers.Vary = 'Origin';
+  }
+
+  return headers;
 }
 
-export function jsonResponse(data, status = 200, extraHeaders = {}) {
+export function jsonResponse(data, status = 200, extraHeaders = {}, request = null) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: buildBaseHeaders(extraHeaders),
+    headers: buildBaseHeaders(extraHeaders, request),
   });
 }
 
-export function corsPreflightResponse() {
+export function corsPreflightResponse(request = null) {
   return new Response(null, {
     status: 204,
-    headers: buildBaseHeaders(),
+    headers: buildBaseHeaders({}, request),
   });
+}
+
+export function parsePositiveInt(raw, fieldName = 'ID') {
+  const num = Number(raw);
+  if (!Number.isSafeInteger(num) || num <= 0) {
+    throw new HttpError(400, `${fieldName} inválido.`);
+  }
+  return num;
 }
 
 export async function readJsonBody(request) {

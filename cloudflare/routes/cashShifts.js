@@ -77,40 +77,72 @@ export async function handleCurrentCashShift(request, env) {
   });
 }
 
-// GET /api/cash-shifts
+// GET /api/cash-shifts (sin consultas N+1: 1 solo batch en D1)
 export async function handleListCashShifts(request, env) {
   const user = await authenticate(request, env);
 
-  const shiftsRes =
+  const shiftsStmt =
     user.role === 'ADMIN'
-      ? await env.DB.prepare(
+      ? env.DB.prepare(
           `SELECT cs.*, u.username, u.full_name
            FROM cash_shifts cs
            JOIN users u ON u.id = cs.user_id
            ORDER BY cs.id DESC
            LIMIT 100`
-        ).all()
-      : await env.DB.prepare(
+        )
+      : env.DB.prepare(
           `SELECT cs.*, u.username, u.full_name
            FROM cash_shifts cs
            JOIN users u ON u.id = cs.user_id
            WHERE cs.user_id = ?
            ORDER BY cs.id DESC
            LIMIT 50`
-        )
-          .bind(user.id)
-          .all();
+        ).bind(user.id);
 
-  const shifts = shiftsRes.results || [];
-  const enriched = await Promise.all(
-    shifts.map(async (s) => {
-      if (s.status === 'OPEN') {
-        const breakdown = await computeShiftBreakdown(env.DB, s.id);
-        return { ...s, ...breakdown };
-      }
-      return s;
-    })
-  );
+  const openPaymentsStmt =
+    user.role === 'ADMIN'
+      ? env.DB.prepare(
+          `SELECT p.cash_shift_id, p.method, COALESCE(SUM(p.amount), 0) AS total, COUNT(*) AS count
+           FROM payments p
+           JOIN cash_shifts cs ON cs.id = p.cash_shift_id
+           WHERE cs.status = 'OPEN'
+           GROUP BY p.cash_shift_id, p.method`
+        )
+      : env.DB.prepare(
+          `SELECT p.cash_shift_id, p.method, COALESCE(SUM(p.amount), 0) AS total, COUNT(*) AS count
+           FROM payments p
+           JOIN cash_shifts cs ON cs.id = p.cash_shift_id
+           WHERE cs.status = 'OPEN' AND cs.user_id = ?
+           GROUP BY p.cash_shift_id, p.method`
+        ).bind(user.id);
+
+  const [shiftsRes, openPaymentsRes] = await env.DB.batch([shiftsStmt, openPaymentsStmt]);
+
+  const breakdownByShift = new Map();
+  for (const row of openPaymentsRes.results || []) {
+    const entry = breakdownByShift.get(row.cash_shift_id) || {
+      EFECTIVO: 0,
+      YAPE_PLIN: 0,
+      TARJETA: 0,
+      count: 0,
+    };
+    entry[row.method] = roundMoney(row.total);
+    entry.count += Number(row.count);
+    breakdownByShift.set(row.cash_shift_id, entry);
+  }
+
+  const enriched = (shiftsRes.results || []).map((s) => {
+    if (s.status !== 'OPEN') return s;
+    const b = breakdownByShift.get(s.id) || { EFECTIVO: 0, YAPE_PLIN: 0, TARJETA: 0, count: 0 };
+    return {
+      ...s,
+      total_efectivo: b.EFECTIVO,
+      total_yape_plin: b.YAPE_PLIN,
+      total_tarjeta: b.TARJETA,
+      total_general: roundMoney(b.EFECTIVO + b.YAPE_PLIN + b.TARJETA),
+      payments_count: b.count,
+    };
+  });
 
   return jsonResponse({ shifts: enriched });
 }

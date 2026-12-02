@@ -870,4 +870,67 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(auditEdit.status, 200);
     assert.equal(auditEdit.data.logs.length, 1);
   });
+
+  /**
+   * PRUEBA 18 — CP-35 (Protección atómica contra doble Check-out simultáneo sin doble cobro).
+   * Qué prueba:
+   * - Simula un retraso de 30 min en la Hab. 401 (generando 1 Hora Extra) y envía DOS peticiones concurrentes de Check-out (Promise.all).
+   * - Verifica que exactamente 1 responda 200 y la otra 409, registrando 1 único pago HORA_EXTRA sin duplicar ingresos ni auditoría.
+   */
+  it('CP-35: Doble Check-out simultáneo solo cobra una vez y rechaza el duplicado con HTTP 409', async () => {
+    const roomsRes = await api('/api/rooms', { token: recepToken });
+    const room401 = roomsRes.data.rooms.find((r) => r.room_number === '401');
+    const stayId = room401.active_stay.id;
+
+    sqliteDb
+      .prepare('UPDATE stays SET expected_check_out_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 30 * 60 * 1000).toISOString(), stayId);
+
+    const [r1, r2] = await Promise.all([
+      api(`/api/stays/${stayId}/checkout`, {
+        method: 'POST',
+        token: recepToken,
+        body: { payment_method: 'TARJETA' },
+      }),
+      api(`/api/stays/${stayId}/checkout`, {
+        method: 'POST',
+        token: recepToken,
+        body: { payment_method: 'TARJETA' },
+      }),
+    ]);
+
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    assert.deepEqual(statuses, [200, 409]);
+
+    const overtimeCount = sqliteDb
+      .prepare("SELECT COUNT(*) AS c FROM payments WHERE stay_id = ? AND concept = 'HORA_EXTRA'")
+      .get(stayId).c;
+    assert.equal(overtimeCount, 1);
+  });
+
+  /**
+   * PRUEBA 19 — CP-36 (Hardening HTTP, validación de IDs <= 0 y política fail-closed de JWT_SECRET).
+   * Qué prueba:
+   * - Que las respuestas de la API incluyan cabeceras de seguridad (Cache-Control: no-store, X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy).
+   * - Que una ruta con ID inválido (/api/stays/0) responda HTTP 400 antes de consultar D1.
+   * - Que sin JWT_SECRET configurado en el entorno, el login falle cerrado (HTTP 500) sin usar una clave hardcodeada.
+   */
+  it('CP-36: Aplica cabeceras de seguridad HTTP, rechaza ID=0 (400) y falla cerrado sin JWT_SECRET (500)', async () => {
+    const health = await api('/api/health');
+    assert.match(health.headers.get('cache-control') || '', /no-store/);
+    assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(health.headers.get('x-frame-options'), 'DENY');
+    assert.equal(health.headers.get('referrer-policy'), 'no-referrer');
+
+    const badId = await api('/api/stays/0', { token: recepToken });
+    assert.equal(badId.status, 400);
+
+    const reqNoSecret = new Request('https://hotel-pms.pages.dev/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'Admin123!' }),
+    });
+    const noSecretRes = await onRequest({ request: reqNoSecret, env: { DB: env.DB } });
+    assert.equal(noSecretRes.status, 500);
+  });
 });

@@ -449,8 +449,11 @@ export async function handleUpgradeStay(request, env, idParam) {
   }
 
   const stay = await getStayFullDetails(env.DB, stayId);
-  if (!stay || stay.status !== 'ACTIVE') {
-    throw new HttpError(404, 'Estadía activa no encontrada.');
+  if (!stay) {
+    throw new HttpError(404, 'Estadía no encontrada.');
+  }
+  if (stay.status !== 'ACTIVE') {
+    throw new HttpError(409, 'Esta estadía ya fue cerrada previamente.');
   }
   if (stay.modality !== 'HORAS') {
     throw new HttpError(
@@ -478,8 +481,34 @@ export async function handleUpgradeStay(request, env, idParam) {
   });
 
   const newBaseAmount = roundMoney(Math.max(targetDailyRate, stay.amount_paid));
+  const auditDetails = `${user.full_name} convirtió Hab. ${stay.room_number} de Por Horas a Estadía por Día. Tarifa día: S/ ${targetDailyRate.toFixed(2)}, abonado previo: S/ ${stay.amount_paid.toFixed(2)}, diferencial cobrado: S/ ${differential.toFixed(2)}${differential > 0 ? ` vía ${payment_method}` : ''}. Nueva salida: ${newExpectedOut.toISOString()}.`;
 
-  const statements = [
+  // Transacción atómica blindada contra doble clic / concurrencia:
+  // pagos y auditoría se condicionan a que la estadía siga ACTIVE y HORAS ANTES del UPDATE.
+  const statements = [];
+  if (differential > 0) {
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO payments (stay_id, cash_shift_id, user_id, concept, method, amount, created_at)
+         VALUES (
+           (SELECT id FROM stays WHERE id = ? AND status = 'ACTIVE' AND modality = 'HORAS'),
+           ?, ?, 'UPGRADE_DIA', ?, ?, ?
+         )`
+      ).bind(stayId, activeShift.id, user.id, payment_method, differential, nowIso)
+    );
+  }
+
+  statements.push(
+    env.DB.prepare(
+      `INSERT INTO audit_logs (user_id, username, user_role, room_id, room_number, action, details, created_at)
+       SELECT ?, ?, ?, ?, ?, 'UPGRADE_POR_DIA', ?, ?
+       FROM stays
+       WHERE id = ? AND status = 'ACTIVE' AND modality = 'HORAS'`
+    ).bind(user.id, user.username, user.role, stay.room_id, stay.room_number, auditDetails, nowIso, stayId)
+  );
+
+  const updateIdx = statements.length;
+  statements.push(
     env.DB.prepare(
       `UPDATE stays
        SET modality = 'DIAS',
@@ -490,30 +519,22 @@ export async function handleUpgradeStay(request, env, idParam) {
            total_amount = ?,
            upgraded_from_hours = 1
        WHERE id = ? AND status = 'ACTIVE' AND modality = 'HORAS'`
-    ).bind(targetDailyRate, newExpectedOut.toISOString(), newBaseAmount, newBaseAmount, stayId),
-  ];
-
-  if (differential > 0) {
-    statements.push(
-      env.DB.prepare(
-        `INSERT INTO payments (stay_id, cash_shift_id, user_id, concept, method, amount, created_at)
-         VALUES (?, ?, ?, 'UPGRADE_DIA', ?, ?, ?)`
-      ).bind(stayId, activeShift.id, user.id, payment_method, differential, nowIso)
-    );
-  }
-
-  statements.push(
-    buildAuditStatement(env.DB, {
-      user,
-      roomId: stay.room_id,
-      roomNumber: stay.room_number,
-      action: 'UPGRADE_POR_DIA',
-      details: `${user.full_name} convirtió Hab. ${stay.room_number} de Por Horas a Estadía por Día. Tarifa día: S/ ${targetDailyRate.toFixed(2)}, abonado previo: S/ ${stay.amount_paid.toFixed(2)}, diferencial cobrado: S/ ${differential.toFixed(2)}${differential > 0 ? ` vía ${payment_method}` : ''}. Nueva salida: ${newExpectedOut.toISOString()}.`,
-      createdAt: nowIso,
-    })
+    ).bind(targetDailyRate, newExpectedOut.toISOString(), newBaseAmount, newBaseAmount, stayId)
   );
 
-  await env.DB.batch(statements);
+  let batchResults;
+  try {
+    batchResults = await env.DB.batch(statements);
+  } catch (err) {
+    if (String(err?.message || '').includes('NOT NULL')) {
+      throw new HttpError(409, 'Esta estadía ya fue convertida o cerrada por otra operación.');
+    }
+    throw err;
+  }
+
+  if ((batchResults[updateIdx]?.meta?.changes ?? 0) === 0) {
+    throw new HttpError(409, 'Esta estadía ya fue convertida o cerrada por otra operación.');
+  }
 
   const updatedStay = await getStayFullDetails(env.DB, stayId);
   return jsonResponse({
@@ -541,8 +562,11 @@ export async function handleCheckOut(request, env, idParam) {
   }
 
   const stay = await getStayFullDetails(env.DB, stayId);
-  if (!stay || stay.status !== 'ACTIVE') {
-    throw new HttpError(404, 'Estadía activa no encontrada.');
+  if (!stay) {
+    throw new HttpError(404, 'Estadía no encontrada.');
+  }
+  if (stay.status !== 'ACTIVE') {
+    throw new HttpError(409, 'Esta estadía ya fue cerrada previamente.');
   }
 
   const settings = await getHotelSettings(env.DB);
@@ -565,13 +589,19 @@ export async function handleCheckOut(request, env, idParam) {
   }
 
   const finalTotal = roundMoney(stay.base_amount + pendingOvertime);
+  const checkoutAuditDetails = `${user.full_name} ejecutó Check-out en Hab. ${stay.room_number}. Base: S/ ${stay.base_amount.toFixed(2)}, Horas extra (${penalty.extraHours}h): S/ ${pendingOvertime.toFixed(2)}, Total estadía: S/ ${finalTotal.toFixed(2)}. Habitación pasó a En Limpieza.`;
 
+  // Transacción atómica blindada contra doble Check-out simultáneo:
+  // si otra petición ya cerró la estadía, stay_id resulta NULL (rollback total sin cobros duplicados).
   const statements = [];
   if (pendingBase > 0) {
     statements.push(
       env.DB.prepare(
         `INSERT INTO payments (stay_id, cash_shift_id, user_id, concept, method, amount, created_at)
-         VALUES (?, ?, ?, 'CHECK_OUT_SALDO', ?, ?, ?)`
+         VALUES (
+           (SELECT id FROM stays WHERE id = ? AND status = 'ACTIVE'),
+           ?, ?, 'CHECK_OUT_SALDO', ?, ?, ?
+         )`
       ).bind(stayId, activeShift.id, user.id, payment_method, pendingBase, nowIso)
     );
   }
@@ -580,12 +610,43 @@ export async function handleCheckOut(request, env, idParam) {
     statements.push(
       env.DB.prepare(
         `INSERT INTO payments (stay_id, cash_shift_id, user_id, concept, method, amount, created_at)
-         VALUES (?, ?, ?, 'HORA_EXTRA', ?, ?, ?)`
+         VALUES (
+           (SELECT id FROM stays WHERE id = ? AND status = 'ACTIVE'),
+           ?, ?, 'HORA_EXTRA', ?, ?, ?
+         )`
       ).bind(stayId, activeShift.id, user.id, payment_method, pendingOvertime, nowIso)
     );
   }
 
-  // Cerrar estadía
+  // HU-5.3 / RF-2.4: Solo pasa a EN_LIMPIEZA si la estadía seguía ACTIVE
+  statements.push(
+    env.DB.prepare(
+      `UPDATE rooms
+       SET status = ?, updated_at = ?
+       WHERE id = ? AND EXISTS (SELECT 1 FROM stays WHERE id = ? AND status = 'ACTIVE')`
+    ).bind(ROOM_STATUSES.EN_LIMPIEZA, nowIso, stay.room_id, stayId)
+  );
+
+  statements.push(
+    env.DB.prepare(
+      `INSERT INTO audit_logs (user_id, username, user_role, room_id, room_number, action, details, created_at)
+       SELECT ?, ?, ?, ?, ?, 'CHECK_OUT', ?, ?
+       FROM stays
+       WHERE id = ? AND status = 'ACTIVE'`
+    ).bind(
+      user.id,
+      user.username,
+      user.role,
+      stay.room_id,
+      stay.room_number,
+      checkoutAuditDetails,
+      nowIso,
+      stayId
+    )
+  );
+
+  // Cerrar estadía al final del batch
+  const updateStayIdx = statements.length;
   statements.push(
     env.DB.prepare(
       `UPDATE stays
@@ -599,27 +660,19 @@ export async function handleCheckOut(request, env, idParam) {
     ).bind(nowIso, penalty.extraHours, pendingOvertime, finalTotal, user.id, stayId)
   );
 
-  // HU-5.3 / RF-2.4: De forma atómica, pasa SIEMPRE a EN_LIMPIEZA (nunca directo a DISPONIBLE)
-  statements.push(
-    env.DB.prepare('UPDATE rooms SET status = ?, updated_at = ? WHERE id = ?').bind(
-      ROOM_STATUSES.EN_LIMPIEZA,
-      nowIso,
-      stay.room_id
-    )
-  );
+  let batchResults;
+  try {
+    batchResults = await env.DB.batch(statements);
+  } catch (err) {
+    if (String(err?.message || '').includes('NOT NULL')) {
+      throw new HttpError(409, 'Esta estadía ya fue cerrada previamente.');
+    }
+    throw err;
+  }
 
-  statements.push(
-    buildAuditStatement(env.DB, {
-      user,
-      roomId: stay.room_id,
-      roomNumber: stay.room_number,
-      action: 'CHECK_OUT',
-      details: `${user.full_name} ejecutó Check-out en Hab. ${stay.room_number}. Base: S/ ${stay.base_amount.toFixed(2)}, Horas extra (${penalty.extraHours}h): S/ ${pendingOvertime.toFixed(2)}, Total estadía: S/ ${finalTotal.toFixed(2)}. Habitación pasó a En Limpieza.`,
-      createdAt: nowIso,
-    })
-  );
-
-  await env.DB.batch(statements);
+  if ((batchResults[updateStayIdx]?.meta?.changes ?? 0) === 0) {
+    throw new HttpError(409, 'Esta estadía ya fue cerrada previamente.');
+  }
 
   const completedStay = await getStayFullDetails(env.DB, stayId);
   const titular = completedStay.guests.find((g) => g.is_titular) || completedStay.guests[0];

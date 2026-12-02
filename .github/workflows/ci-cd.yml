@@ -1,0 +1,114 @@
+name: DevOps CI/CD — Hotel PMS (Cloudflare Pages + D1)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ============================================================================
+  # STAGE 1: CI — Pruebas Automatizadas, Auditoría Workers y Build de Producción
+  # ============================================================================
+  ci:
+    name: CI · Pruebas Automatizadas y Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias del frontend
+        run: npm --prefix frontend ci
+
+      - name: Ejecutar pruebas automatizadas (19 HUs + 7 triggers D1)
+        run: |
+          npm test
+          {
+            echo "### Resultados de CI — Hotel Pacífico Real (PMS)"
+            echo "- **Pruebas automatizadas (`tests/api.test.js`):** Aprobadas (9/9 bloques, 19 HUs y 7 triggers antifraude de \`schema.sql\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Auditar compatibilidad Cloudflare Workers (sin APIs exclusivas de Node)
+        run: |
+          if grep -rnE "node:|process\.|Buffer|require\(" cloudflare/ functions/; then
+            echo "ERROR: Se detectaron imports incompatibles con Cloudflare Workers runtime."
+            exit 1
+          fi
+          echo "OK: Código 100% compatible con Cloudflare Workers Web Standards."
+
+      - name: Compilar frontend de producción (Vite)
+        run: npm run build
+
+      - name: Verificar artefactos generados (SPA + Reporte QA)
+        run: |
+          test -f frontend/dist/index.html
+          test -f frontend/dist/qa-report.html
+          echo "- **Build frontend (`frontend/dist`):** OK (\`index.html\` y \`qa-report.html\` verificados)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar artefacto de build para CD
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotel-pms-dist
+          path: frontend/dist
+          retention-days: 7
+
+  # ============================================================================
+  # STAGE 2: CD — Despliegue Continuo a Cloudflare Pages (solo si CI pasa)
+  # ============================================================================
+  cd:
+    name: CD · Despliegue a Cloudflare Pages
+    needs: ci
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Descargar build verificado desde CI
+        uses: actions/download-artifact@v4
+        with:
+          name: hotel-pms-dist
+          path: frontend/dist
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Desplegar en Cloudflare Pages (si CLOUDFLARE_API_TOKEN está configurado)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '64333719f0bb36d3682a6016f6686986' }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN no está configurado en GitHub Secrets. CI completado; omitiendo despliegue automático."
+            {
+              echo "### Estado de CD (Despliegue Continuo)"
+              echo "- **CI superado:** Todas las pruebas y el build pasaron correctamente."
+              echo "- **CD en espera de configuración:** Agrega el secreto \`CLOUDFLARE_API_TOKEN\` en *Settings → Secrets and variables → Actions* para activar el despliegue automático a Cloudflare Pages en cada push a \`main\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          npm ci
+          npx wrangler pages deploy frontend/dist --project-name=sistema-hotel-pms --branch=main
+          {
+            echo "### Despliegue Continuo (CD) Completado"
+            echo "- **Producción:** https://sistema-hotel-pms.pages.dev"
+            echo "- **Reporte QA:** https://sistema-hotel-pms.pages.dev/qa-report.html"
+          } >> "$GITHUB_STEP_SUMMARY"

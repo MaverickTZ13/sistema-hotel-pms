@@ -1,6 +1,8 @@
 # Sistema Web de Gestión Hotelera (PMS) — Control Operativo y Antifraude
 
-Aplicación web **Full-Stack Serverless** desplegada **100% en Cloudflare Pages** con **React (Vite) + Cloudflare Pages Functions + Cloudflare D1 (SQLite distribuido)** que implementa el 100% de los **19 Requisitos Funcionales (RF)** y **19 Historias de Usuario (HU)** definidos en la especificación.
+[![DevOps CI/CD](https://github.com/MaverickTZ13/sistema-hotel-pms/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/MaverickTZ13/sistema-hotel-pms/actions/workflows/ci-cd.yml)
+
+Aplicación web **Full-Stack Serverless** desplegada **100% en Cloudflare Pages** con **React (Vite) + Cloudflare Pages Functions + Cloudflare D1 (SQLite distribuido)** y pipeline **DevOps CI/CD en GitHub Actions**, que implementa el 100% de los **19 Requisitos Funcionales (RF)** y **19 Historias de Usuario (HU)** definidos en la especificación.
 
 ---
 
@@ -113,3 +115,18 @@ Para desarrollo con hot-reload de Vite, ejecuta `npm run dev:pages` en una termi
 ```powershell
 npm test
 ```
+
+---
+
+## DevOps — Pipeline CI/CD (GitHub Actions)
+
+El flujo [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) automatiza dos etapas en cada `push` o Pull Request hacia `main` (y también permite ejecución manual con *Run workflow*):
+
+1. **Stage CI (`ci`):**
+   - Instala dependencias limpias (`npm --prefix frontend ci`).
+   - Ejecuta `npm test` (validando los 19 requisitos y los 7 triggers antifraude de `schema.sql`).
+   - Audita que `cloudflare/` y `functions/` no usen APIs exclusivas de Node.js.
+   - Compila `frontend/dist` (`npm run build`) y verifica `index.html` y `qa-report.html`.
+2. **Stage CD (`cd`, depende de `ci`):**
+   - Solo corre si **CI pasa al 100%** (Quality Gate).
+   - Si existe el secreto `CLOUDFLARE_API_TOKEN` en **GitHub → Settings → Secrets and variables → Actions**, despliega automáticamente `frontend/dist` y `functions/` a **Cloudflare Pages** (`https://sistema-hotel-pms.pages.dev`).

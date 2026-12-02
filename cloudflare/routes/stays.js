@@ -174,13 +174,43 @@ export async function handleCheckIn(request, env) {
     }
 
     const age = calculateAgeServerSide(birthDate, now);
-    if (age === null || age < 0 || age > 130) {
-      throw new HttpError(400, `Fecha de nacimiento inválida para el ${label} (DNI ${dni}).`);
-    }
-    if (age < 15) { // FALLO INTENCIONAL PARA PROBAR DEVOPS CI/CD (debe ser 18)
+    if (age === null) {
       throw new HttpError(
         400,
-        `No se permite el ingreso a menores de 18 años. El ${label} (DNI ${dni}, ${age} años según fecha del servidor) es menor de edad.`,
+        `Fecha de nacimiento inválida para el ${label} (DNI ${dni}).`,
+        'INVALID_BIRTH_DATE'
+      );
+    }
+    if (age < 0) {
+      throw new HttpError(
+        400,
+        `La fecha de nacimiento del ${label} (DNI ${dni}) no puede ser futura.`,
+        'INVALID_BIRTH_DATE'
+      );
+    }
+    if (age > 125) {
+      throw new HttpError(
+        400,
+        `Fecha de nacimiento fuera de rango para el ${label} (DNI ${dni}).`,
+        'INVALID_BIRTH_DATE'
+      );
+    }
+
+    // Política de hotel familiar (HU-3.2):
+    // - El Titular (i === 0) SIEMPRE debe ser mayor de 18 años (bloquea menores solos, Simple o dos menores juntos).
+    // - En habitaciones Matrimonial, Doble y Triple se permite acompañante menor (i > 0) bajo responsabilidad del titular adulto.
+    const allowsMinorCompanion = ['Matrimonial', 'Doble', 'Triple'].includes(room.category);
+    if (i === 0 && age < 18) {
+      throw new HttpError(
+        400,
+        `No se permite el ingreso a menores de 18 años sin un adulto titular responsable. El titular (DNI ${dni}, ${age} años según fecha del servidor) es menor de edad.`,
+        'UNDERAGE_BLOCKED'
+      );
+    }
+    if (i > 0 && age < 18 && !allowsMinorCompanion) {
+      throw new HttpError(
+        400,
+        `No se permite el ingreso a menores de 18 años en esta categoría de habitación (DNI ${dni}, ${age} años).`,
         'UNDERAGE_BLOCKED'
       );
     }

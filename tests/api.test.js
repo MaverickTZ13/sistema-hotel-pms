@@ -281,10 +281,11 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
    * Qué prueba:
    * - HU-3.4: Autocompletado de cliente frecuente existente por DNI (72345678).
    * - HU-3.1: Rechazo de DNI inválido con menos de 8 dígitos ("1234"), 10 dígitos ("1234567890"), letras ("7234567A") y DNI duplicado en el mismo Check-in.
-   * - HU-3.2: Bloqueo legal contra fecha del servidor para un menor solo, dos menores juntos (16 y 17 años) y un adulto acompañado de un menor en la misma habitación Matrimonial.
+   * - HU-3.2: Rechazo de fechas de nacimiento futuras (impide edades negativas), bloqueo de menor solo, dos menores juntos (16 y 17 años)
+   *   y titular menor acompañado de adulto en Matrimonial (el titular siempre debe ser mayor de 18 años).
    * - HU-3.3: Candado de congruencia habitacional al intentar registrar 3 personas en una habitación Matrimonial (máx. 2).
    */
-  it('HU-3.1, HU-3.2, HU-3.3, HU-3.4: DNI 8 dígitos (incl. 10 dígitos y letras), bloqueo menores (solo, dos menores y adulto+menor), candado de capacidad y autocompletado', async () => {
+  it('HU-3.1, HU-3.2, HU-3.3, HU-3.4: DNI 8 dígitos (incl. 10 dígitos y letras), bloqueo fechas futuras y titulares menores, candado de capacidad y autocompletado', async () => {
     const lookup = await api('/api/guests/by-dni/72345678', { token: recepToken });
     assert.equal(lookup.status, 200);
     assert.equal(lookup.data.found, true);
@@ -309,8 +310,23 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
       assert.equal(badDni.status, 400, `Debió rechazar DNI inválido: ${invalidDni}`);
     }
 
-    // HU-3.2: Menor de 18 años solo bloqueado contra fecha del servidor
+    // HU-3.2: Fecha de nacimiento futura (no debe permitir ni mostrar edades negativas)
     const currentYear = new Date().getUTCFullYear();
+    const futureBirth = await api('/api/stays/checkin', {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        room_id: roomMatrimonial.id,
+        modality: 'HORAS',
+        quantity: 2,
+        payment_method: 'EFECTIVO',
+        guests: [{ dni: '88880000', first_name: 'Futuro', last_name: 'Invalido', birth_date: `${currentYear + 2}-05-10` }],
+      },
+    });
+    assert.equal(futureBirth.status, 400);
+    assert.equal(futureBirth.data.code, 'INVALID_BIRTH_DATE');
+
+    // HU-3.2: Menor de 18 años solo bloqueado contra fecha del servidor
     const underage = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -325,7 +341,7 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(underage.status, 400);
     assert.equal(underage.data.code, 'UNDERAGE_BLOCKED');
 
-    // HU-3.2: Dos menores juntos (16 y 17 años) en la misma habitación Matrimonial
+    // HU-3.2: Dos menores juntos (16 y 17 años) en la misma habitación Matrimonial -> bloqueado
     const twoMinors = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
@@ -343,8 +359,8 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(twoMinors.status, 400);
     assert.equal(twoMinors.data.code, 'UNDERAGE_BLOCKED');
 
-    // HU-3.2: Adulto acompañado de un menor en la misma habitación Matrimonial
-    const adultAndMinor = await api('/api/stays/checkin', {
+    // HU-3.2: Titular menor acompañado de adulto -> bloqueado porque el titular responsable debe ser >= 18
+    const minorTitular = await api('/api/stays/checkin', {
       method: 'POST',
       token: recepToken,
       body: {
@@ -353,13 +369,13 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
         quantity: 2,
         payment_method: 'EFECTIVO',
         guests: [
+          { dni: '88883333', first_name: 'Titular', last_name: 'Menor', birth_date: `${currentYear - 17}-08-15` },
           { dni: '72345678', first_name: 'Luis Alberto', last_name: 'Ramírez Paredes', birth_date: '1994-05-14' },
-          { dni: '88883333', first_name: 'Acompañante', last_name: 'Menor', birth_date: `${currentYear - 17}-08-15` },
         ],
       },
     });
-    assert.equal(adultAndMinor.status, 400);
-    assert.equal(adultAndMinor.data.code, 'UNDERAGE_BLOCKED');
+    assert.equal(minorTitular.status, 400);
+    assert.equal(minorTitular.data.code, 'UNDERAGE_BLOCKED');
 
     // HU-3.3: Exceso de aforo (3 personas en Matrimonial de máx. 2)
     const mismatch = await api('/api/stays/checkin', {
@@ -570,6 +586,26 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     const roomsAfter = await api('/api/rooms', { token: recepToken });
     const updated401 = roomsAfter.data.rooms.find((r) => r.room_number === '401');
     assert.equal(updated401.status, 'OCUPADA');
+
+    // Regla real de hotel familiar: Titular mayor de 18 años + acompañante menor en Triple (Hab. 204) -> PERMITIDO
+    const room204 = roomsAfter.data.rooms.find((r) => r.room_number === '204');
+    const currentYear = new Date().getUTCFullYear();
+    const familyStay = await api('/api/stays/checkin', {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        room_id: room204.id,
+        modality: 'DIAS',
+        quantity: 1,
+        payment_method: 'EFECTIVO',
+        guests: [
+          { dni: '45678912', first_name: 'María Elena', last_name: 'Quispe Flores', birth_date: '1989-11-02' },
+          { dni: '88884444', first_name: 'Hijo', last_name: 'Menor', birth_date: `${currentYear - 10}-03-20` },
+        ],
+      },
+    });
+    assert.equal(familyStay.status, 201);
+    assert.equal(familyStay.data.stay.guests.length, 2);
   });
 
   /**

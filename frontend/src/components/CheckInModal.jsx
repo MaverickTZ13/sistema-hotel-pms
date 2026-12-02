@@ -1,7 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { X, UserPlus, Trash2, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { apiFetch } from '../api/client.js';
-import { calculateAgeClientPreview, formatMoney } from '../utils/formatters.js';
+import {
+  formatMoney,
+  getPeruTodayISO,
+  validateBirthDateClient,
+} from '../utils/formatters.js';
 
 function createEmptyGuest() {
   return { dni: '', first_name: '', last_name: '', birth_date: '', autocompleted: false };
@@ -73,10 +77,19 @@ export default function CheckInModal({
     setGuests((prev) => prev.filter((_, i) => i !== index));
   }
 
-  const hasUnderage = guests.some((g) => {
-    const age = calculateAgeClientPreview(g.birth_date, serverNowMs);
-    return age !== null && age < 18;
-  });
+  const todayPeruIso = getPeruTodayISO(serverNowMs);
+  const allowsMinorCompanion = ['Matrimonial', 'Doble', 'Triple'].includes(room.category);
+
+  const guestEvaluations = guests.map((g) => validateBirthDateClient(g.birth_date, serverNowMs));
+  const titularEval = guestEvaluations[0];
+  const hasInvalidBirthDate = guests.some(
+    (g, i) => g.birth_date && !guestEvaluations[i].valid
+  );
+  const titularIsMinor = titularEval?.valid && titularEval.age < 18;
+  const hasBlockedMinor =
+    titularIsMinor ||
+    (!allowsMinorCompanion &&
+      guestEvaluations.some((ev, i) => i > 0 && ev.valid && ev.age < 18));
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -123,10 +136,25 @@ export default function CheckInModal({
         return;
       }
 
-      const age = calculateAgeClientPreview(g.birth_date, serverNowMs);
-      if (age !== null && age < 18) {
+      const ev = validateBirthDateClient(g.birth_date, serverNowMs);
+      if (!ev.valid) {
         setError(
-          `No se permite el ingreso a menores de 18 años (${label}: ${age} años según fecha del servidor).`
+          ev.isFuture
+            ? `La fecha de nacimiento del ${label} no puede ser futura.`
+            : `La fecha de nacimiento del ${label} es inválida.`
+        );
+        return;
+      }
+
+      if (i === 0 && ev.age < 18) {
+        setError(
+          `No se permite el ingreso a menores de 18 años sin un adulto titular responsable (titular: ${ev.age} años según fecha del servidor).`
+        );
+        return;
+      }
+      if (i > 0 && ev.age < 18 && !allowsMinorCompanion) {
+        setError(
+          `No se permite el ingreso a menores de 18 años en habitación ${room.category}.`
         );
         return;
       }
@@ -302,13 +330,20 @@ export default function CheckInModal({
               </div>
 
               {guests.map((guest, idx) => {
-                const age = calculateAgeClientPreview(guest.birth_date, serverNowMs);
+                const ev = guestEvaluations[idx];
+                const age = ev.valid ? ev.age : null;
+                const isFutureDate = Boolean(guest.birth_date) && ev.isFuture;
+                const isInvalidDate = Boolean(guest.birth_date) && !ev.valid && !ev.isFuture;
                 const isMinor = age !== null && age < 18;
+                const isMinorBlocked = isMinor && (idx === 0 || !allowsMinorCompanion);
+                const isMinorAccompaniedAllowed = isMinor && idx > 0 && allowsMinorCompanion;
                 return (
                   <div className="guest-slot" key={idx}>
                     <div className="guest-slot-header">
                       <strong style={{ fontSize: '0.84rem' }}>
-                        {idx === 0 ? 'Huésped Titular (Obligatorio)' : `Acompañante #${idx}`}
+                        {idx === 0
+                          ? 'Huésped Titular (Obligatorio · Mayor de 18 años)'
+                          : `Acompañante #${idx}`}
                       </strong>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                         {guest.autocompleted && (
@@ -355,16 +390,37 @@ export default function CheckInModal({
                       <div className="form-field">
                         <label>
                           Fecha de Nacimiento *{' '}
+                          {isFutureDate && (
+                            <span style={{ color: '#dc2626' }}>(Fecha futura inválida)</span>
+                          )}
+                          {isInvalidDate && (
+                            <span style={{ color: '#dc2626' }}>(Fecha inválida)</span>
+                          )}
                           {age !== null && (
-                            <span style={{ color: isMinor ? '#dc2626' : '#059669' }}>
-                              ({age} años)
+                            <span
+                              style={{
+                                color: isMinorBlocked
+                                  ? '#dc2626'
+                                  : isMinorAccompaniedAllowed
+                                  ? '#b45309'
+                                  : '#059669',
+                              }}
+                            >
+                              ({age} {age === 1 ? 'año' : 'años'})
                             </span>
                           )}
                         </label>
                         <input
                           type="date"
+                          min="1900-01-01"
+                          max={todayPeruIso}
                           value={guest.birth_date}
                           onChange={(e) => updateGuestField(idx, 'birth_date', e.target.value)}
+                          style={
+                            isFutureDate || isInvalidDate
+                              ? { borderColor: '#dc2626', background: '#fef2f2' }
+                              : undefined
+                          }
                           required
                         />
                       </div>
@@ -392,12 +448,34 @@ export default function CheckInModal({
                       </div>
                     </div>
 
-                    {isMinor && (
+                    {(isFutureDate || isInvalidDate) && (
                       <div className="alert-box alert-error" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
                         <AlertTriangle size={16} />
                         <span>
-                          <strong>Bloqueo de mayoría de edad:</strong> No se permite el ingreso a menores de 18 años ({age}{' '}
-                          años detectados).
+                          <strong>Fecha inválida:</strong>{' '}
+                          {isFutureDate
+                            ? 'La fecha de nacimiento no puede ser posterior a la fecha actual del servidor.'
+                            : 'Ingrese una fecha de nacimiento válida (desde 1900 hasta hoy).'}
+                        </span>
+                      </div>
+                    )}
+
+                    {isMinorBlocked && (
+                      <div className="alert-box alert-error" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
+                        <AlertTriangle size={16} />
+                        <span>
+                          <strong>Bloqueo de mayoría de edad:</strong> El huésped titular debe ser mayor de 18 años ({age}{' '}
+                          {age === 1 ? 'año' : 'años'} detectado{age === 1 ? '' : 's'}). No se permite el ingreso a menores sin un adulto titular responsable.
+                        </span>
+                      </div>
+                    )}
+
+                    {isMinorAccompaniedAllowed && (
+                      <div className="alert-box alert-warning" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
+                        <CheckCircle2 size={16} />
+                        <span>
+                          <strong>Acompañante menor de edad ({age} {age === 1 ? 'año' : 'años'}):</strong>{' '}
+                          Permitido en habitación {room.category} bajo responsabilidad del huésped titular mayor de edad.
                         </span>
                       </div>
                     )}
@@ -419,7 +497,7 @@ export default function CheckInModal({
             <button
               type="submit"
               className="btn btn-success"
-              disabled={submitting || !activeShift || hasUnderage}
+              disabled={submitting || !activeShift || hasBlockedMinor || hasInvalidBirthDate}
             >
               {submitting ? 'Registrando...' : `Confirmar Check-in (${formatMoney(subtotal)})`}
             </button>

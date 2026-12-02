@@ -46,17 +46,56 @@ export function formatDurationHHMMSS(totalSeconds) {
   return [h, m, s].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
-export function calculateAgeClientPreview(birthDateStr, serverNowMs) {
-  if (!birthDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(birthDateStr)) return null;
+export function getPeruTodayISO(serverNowMs) {
+  const peruMs = serverNowMs - 5 * 60 * 60 * 1000;
+  const now = new Date(peruMs);
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function validateBirthDateClient(birthDateStr, serverNowMs) {
+  if (!birthDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(birthDateStr)) {
+    return { valid: false, isFuture: false, isTooOld: false, age: null };
+  }
   const [y, m, d] = birthDateStr.split('-').map(Number);
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== m - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    return { valid: false, isFuture: false, isTooOld: false, age: null };
+  }
+
   const peruMs = serverNowMs - 5 * 60 * 60 * 1000;
   const now = new Date(peruMs);
   const cy = now.getUTCFullYear();
   const cm = now.getUTCMonth() + 1;
   const cd = now.getUTCDate();
+
+  // Comparación directa de fecha calendario (evita mostrar edades negativas)
+  if (y > cy || (y === cy && (m > cm || (m === cm && d > cd)))) {
+    return { valid: false, isFuture: true, isTooOld: false, age: null };
+  }
+
   let age = cy - y;
   if (cm < m || (cm === m && cd < d)) age -= 1;
-  return age;
+
+  if (age < 0) {
+    return { valid: false, isFuture: true, isTooOld: false, age: null };
+  }
+  if (y < 1900 || age > 125) {
+    return { valid: false, isFuture: false, isTooOld: true, age: null };
+  }
+
+  return { valid: true, isFuture: false, isTooOld: false, age };
+}
+
+export function calculateAgeClientPreview(birthDateStr, serverNowMs) {
+  const res = validateBirthDateClient(birthDateStr, serverNowMs);
+  return res.valid ? res.age : null;
 }
 
 /**

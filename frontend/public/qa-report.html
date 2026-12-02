@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Reporte de Pruebas QA Automatizadas (CP-01 a CP-26) — Sistema Hotel PMS</title>
+  <title>Reporte de Pruebas QA Automatizadas (CP-01 a CP-32) — Sistema Hotel PMS</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -222,7 +222,7 @@
     <header class="hero">
       <div>
         <h1>Reporte de Pruebas QA Automatizadas — Hotel Pacífico Real (PMS)</h1>
-        <p>Matriz completa de 26 Casos de Prueba Funcionales (CP-01 a CP-26) · Enfoque Basado en Riesgos (BA/AB) · Cloudflare Pages Functions + D1</p>
+        <p>Matriz completa de 32 Casos de Prueba Funcionales (CP-01 a CP-32) · Enfoque Basado en Riesgos (BA/AB) · Cloudflare Pages Functions + D1</p>
       </div>
       <div class="hero-actions no-print">
         <a href="/" class="btn btn-outline">← Ir al Sistema PMS</a>
@@ -233,41 +233,42 @@
     <section class="kpi-grid">
       <div class="kpi">
         <div class="kpi-label">Resultado Global</div>
-        <div class="kpi-value" style="color: #059669">26 / 26 (100%)</div>
+        <div class="kpi-value" style="color: #059669">32 / 32 (100%)</div>
         <div class="kpi-sub">Todos los casos aprobados sin fallos</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Cobertura Basada en Riesgos</div>
-        <div class="kpi-value">14 AB · 12 BA</div>
-        <div class="kpi-sub">100% sobre los 6 módulos (RF-1.1 a RF-6.2)</div>
+        <div class="kpi-value">19 AB · 13 BA</div>
+        <div class="kpi-sub">100% sobre 7 módulos (RF-1.1 a RF-6.2 + Antifraude)</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Ejecución Automatizada</div>
-        <div class="kpi-value">1144 ms</div>
+        <div class="kpi-value">1571 ms</div>
         <div class="kpi-sub">BD aislada con schema.sql + 7 triggers D1</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Última Ejecución (Perú)</div>
-        <div class="kpi-value" style="font-size: 1.08rem; margin-top: 0.45rem;">01/12/2026, 10:00:06 p. m.</div>
+        <div class="kpi-value" style="font-size: 1.08rem; margin-top: 0.45rem;">01/12/2026, 10:05:32 p. m.</div>
         <div class="kpi-sub">Suite externa: sistema-hotel-pms-qa</div>
       </div>
     </section>
 
     <section class="toolbar no-print">
       <div class="filter-group">
-        <button class="chip-btn active" data-risk-filter="ALL">Todos (26)</button>
-        <button class="chip-btn" data-risk-filter="AB">Alto Impacto AB (14)</button>
-        <button class="chip-btn" data-risk-filter="BA">Alta Frecuencia BA (12)</button>
+        <button class="chip-btn active" data-risk-filter="ALL">Todos (32)</button>
+        <button class="chip-btn" data-risk-filter="AB">Alto Impacto AB (19)</button>
+        <button class="chip-btn" data-risk-filter="BA">Alta Frecuencia BA (13)</button>
       </div>
       <div class="filter-group">
         <select id="moduleFilter">
-          <option value="ALL">Todos los módulos (6)</option>
+          <option value="ALL">Todos los módulos (7)</option>
           <option value="Módulo 1: Seguridad y Control Interno (Antifraude)">Módulo 1: Seguridad y Control Interno (Antifraude)</option>
 <option value="Módulo 2: Catálogo de Habitaciones">Módulo 2: Catálogo de Habitaciones</option>
 <option value="Módulo 3: Validación y Registro de Huéspedes">Módulo 3: Validación y Registro de Huéspedes</option>
 <option value="Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)">Módulo 4: Check-in y Gestión de Modalidad (Horas vs. Días)</option>
 <option value="Módulo 5: Check-out y Alertas">Módulo 5: Check-out y Alertas</option>
 <option value="Módulo 6: Dashboard (Panel Principal del Recepcionista)">Módulo 6: Dashboard (Panel Principal del Recepcionista)</option>
+<option value="Módulo 7: Casos Borde, Antifraude Avanzado y Balance">Módulo 7: Casos Borde, Antifraude Avanzado y Balance</option>
         </select>
         <input id="searchBox" type="search" placeholder="Buscar CP, RF o palabra clave..." />
       </div>
@@ -303,7 +304,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">API devolvió 401 en /api/rooms, /api/audit y /api/settings sin sesión; App.jsx redirige rutas internas a /login.</div>
           </td>
-          <td class="col-time">26.5 ms</td>
+          <td class="col-time">29.1 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -320,7 +321,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">3 intentos fallidos devolvieron HTTP 401 con mensaje idéntico: &quot;Usuario o contraseña incorrectos.&quot;.</div>
           </td>
-          <td class="col-time">40.7 ms</td>
+          <td class="col-time">47.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -337,7 +338,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">API devolvió 403 en /api/audit, POST /api/rooms y PUT /api/settings; UI oculta menús Admin y renderiza &quot;Acceso denegado&quot;.</div>
           </td>
-          <td class="col-time">42.7 ms</td>
+          <td class="col-time">43.0 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -352,9 +353,9 @@
           </td>
           <td class="col-expected">No existe opción de eliminar ni editar ingresos; en Admin figura el registro inmutable con usuario, hora del servidor, habitación y acción.</td>
           <td class="col-evidence">
-            <div class="evidence-ok">Endpoints DELETE devolvieron 404; 4 triggers D1 bloquearon UPDATE/DELETE; Admin auditó CHECK_IN en Hab. 101 (2026-12-02T03:00:06.228Z).</div>
+            <div class="evidence-ok">Endpoints DELETE devolvieron 404; 4 triggers D1 bloquearon UPDATE/DELETE; Admin auditó CHECK_IN en Hab. 101 (2026-12-02T03:05:32.819Z).</div>
           </td>
-          <td class="col-time">80.5 ms</td>
+          <td class="col-time">80.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -371,7 +372,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">HTTP 409 (CASH_SHIFT_REQUIRED): &quot;Debe abrir caja antes de registrar ingresos.&quot;.</div>
           </td>
-          <td class="col-time">38.0 ms</td>
+          <td class="col-time">39.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -388,7 +389,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Cierre exacto: Efectivo S/ 36.00 + Yape/Plin S/ 54.00 + Tarjeta S/ 50.00 = S/ 140.00; triggers bloquearon UPDATE/DELETE.</div>
           </td>
-          <td class="col-time">45.6 ms</td>
+          <td class="col-time">44.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -405,7 +406,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Duplicada 101 -&gt; HTTP 409 (&quot;El número de habitación ya existe (Hab. 101).&quot;); piso/categoría vacíos -&gt; HTTP 400; UI resalta campos vacíos en rojo (#dc2626).</div>
           </td>
-          <td class="col-time">37.3 ms</td>
+          <td class="col-time">39.1 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -422,7 +423,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">HTTP 409 al intentar desactivar Hab. 201 Ocupada: &quot;No se puede desactivar una habitación ocupada.&quot;.</div>
           </td>
-          <td class="col-time">75.9 ms</td>
+          <td class="col-time">76.3 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -439,7 +440,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Los 5 casos inválidos (vacía, -20, 0, &quot;cien&quot;, día negativo) fueron rechazados con HTTP 400.</div>
           </td>
-          <td class="col-time">38.2 ms</td>
+          <td class="col-time">39.0 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -456,7 +457,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Incluso enviando max_capacity=99, backend impuso Simple=1, Matrimonial=2, Doble=2, Triple=3; input UI bloqueado (readOnly).</div>
           </td>
-          <td class="col-time">38.7 ms</td>
+          <td class="col-time">39.0 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -473,7 +474,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Check-in sobre Hab. 101 en EN_LIMPIEZA bloqueado (HTTP 409); solo /mark-available permitió volver a DISPONIBLE.</div>
           </td>
-          <td class="col-time">41.9 ms</td>
+          <td class="col-time">43.4 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -490,7 +491,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Todos los formatos inválidos (10 dígitos, 7 dígitos, alfanumérico, vacío) rechazados con HTTP 400; UI filtra a 8 dígitos.</div>
           </td>
-          <td class="col-time">41.2 ms</td>
+          <td class="col-time">42.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -507,7 +508,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">HTTP 400 al duplicar DNI 74125896 en Hab. 201: &quot;No se puede registrar el mismo DNI dos veces en la misma habitación (74125896).&quot;.</div>
           </td>
-          <td class="col-time">38.1 ms</td>
+          <td class="col-time">40.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -524,7 +525,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Fecha futura 2028-05-10 rechazada (HTTP 400 INVALID_BIRTH_DATE, edad UI = null); dos menores bloqueados (UNDERAGE_BLOCKED) y Hab. 201 sigue DISPONIBLE.</div>
           </td>
-          <td class="col-time">39.9 ms</td>
+          <td class="col-time">38.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -541,7 +542,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Titular nacido el 2008-12-02 fue bloqueado (400 UNDERAGE_BLOCKED); Titular adulto + acompañante menor fue permitido en Matrimonial y Triple (HTTP 201).</div>
           </td>
-          <td class="col-time">41.9 ms</td>
+          <td class="col-time">42.3 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -558,7 +559,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">2 personas en Simple y 3 personas en Matrimonial rechazados con HTTP 400 (CAPACITY_MISMATCH).</div>
           </td>
-          <td class="col-time">39.3 ms</td>
+          <td class="col-time">41.5 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -575,7 +576,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">DNI 72345678 autocompletó &quot;Luis Alberto Ramírez Paredes&quot; (32 años); DNI nuevo 79998877 devolvió found=false sin error.</div>
           </td>
-          <td class="col-time">36.7 ms</td>
+          <td class="col-time">36.5 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -592,7 +593,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Modalidad vacía y cantidad 0 -&gt; HTTP 400; doble clic simultáneo generó 1 sola estadía (201 + 409) y 1 único pago.</div>
           </td>
-          <td class="col-time">41.5 ms</td>
+          <td class="col-time">42.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -609,7 +610,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Salida exacta +3h persistida en D1; tras recarga (F5) el contador muestra 03:00:00 → 02:59:50 tras 10s sin reiniciarse.</div>
           </td>
-          <td class="col-time">41.8 ms</td>
+          <td class="col-time">40.4 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -626,7 +627,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Estadía de 2 días fijó salida exacta a +2 días a las 12:00 PM Perú (2026-12-03T17:00:00.000Z).</div>
           </td>
-          <td class="col-time">41.4 ms</td>
+          <td class="col-time">40.1 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -643,7 +644,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Upgrade 4h (S/ 40) → Día (S/ 90): cobró diferencial exacto S/ 50.00, 1 sola estadía, salida a 12:00 PM y evento UPGRADE_POR_DIA auditado.</div>
           </td>
-          <td class="col-time">76.2 ms</td>
+          <td class="col-time">78.0 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -677,7 +678,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Con 10 min retraso: recargo S/ 0.00 (0h extra); con 25 min retraso: 1 Hora Extra desglosada de S/ 28.00.</div>
           </td>
-          <td class="col-time">39.8 ms</td>
+          <td class="col-time">39.7 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -694,7 +695,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Sin medio de pago -&gt; HTTP 400; con Yape/Plin -&gt; ticket B001-000001 (Base S/ 28 + Extra S/ 28 = S/ 56) y Hab. 201 pasó a EN_LIMPIEZA.</div>
           </td>
-          <td class="col-time">41.1 ms</td>
+          <td class="col-time">43.0 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -711,7 +712,7 @@
           <td class="col-evidence">
             <div class="evidence-ok">Dashboard expone Hab. 101 (OCUPADA con temporizador), 102 (EN_LIMPIEZA) y 103 (DISPONIBLE); acciones contextuales verificadas en DashboardPage.jsx.</div>
           </td>
-          <td class="col-time">43.2 ms</td>
+          <td class="col-time">44.9 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
 
@@ -728,7 +729,109 @@
           <td class="col-evidence">
             <div class="evidence-ok">Contadores exactos verificados (Todas=12, Disponibles=12, Ocupadas=0, Por Limpiar=0) con estado vacío manejado limpiamente en UI.</div>
           </td>
-          <td class="col-time">37.2 ms</td>
+          <td class="col-time">36.8 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 7: Casos Borde, Antifraude Avanzado y Balance" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-27</strong></td>
+          <td class="col-rf"><code>RF-3.1 / HU-3.1</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Bloqueo de doble hospedaje simultáneo por DNI</div>
+            <div class="case-steps">Registrar al huésped con DNI 72345678 en Hab. 101 y luego intentar registrarlo simultáneamente en Hab. 102 sin haber hecho Check-out.</div>
+            <div class="case-module-tag">Módulo 7: Casos Borde, Antifraude Avanzado y Balance</div>
+          </td>
+          <td class="col-expected">Bloquea el segundo Check-in con HTTP 409 indicando que el DNI ya se encuentra hospedado activamente en la Hab. 101.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Segundo Check-in del DNI 72345678 en Hab. 102 bloqueado (HTTP 409): &quot;El huésped con DNI 72345678 ya se encuentra hospedado actualmente en la Hab. 101.&quot;.</div>
+          </td>
+          <td class="col-time">40.1 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 7: Casos Borde, Antifraude Avanzado y Balance" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-28</strong></td>
+          <td class="col-rf"><code>RF-2.2 / HU-2.2</code></td>
+          <td><span class="risk-pill risk-ab">Positiva (AB)</span></td>
+          <td>
+            <div class="case-title">Congelamiento de tarifa (snapshot) en estadías en curso</div>
+            <div class="case-steps">Hacer Check-in en Hab. 101 (S/ 18/h); luego como Admin subir su tarifa a S/ 50/h y verificar la estadía activa.</div>
+            <div class="case-module-tag">Módulo 7: Casos Borde, Antifraude Avanzado y Balance</div>
+          </td>
+          <td class="col-expected">La estadía en curso conserva intacta su tarifa congelada (hourly_rate_snapshot = S/ 18 y base_amount original); el nuevo precio solo aplica a futuros Check-in.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Tarifa catálogo actualizada a S/ 50/h, pero la estadía activa conservó hourly_rate_snapshot = S/ 18.00 y base_amount = S/ 36.00.</div>
+          </td>
+          <td class="col-time">76.7 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 7: Casos Borde, Antifraude Avanzado y Balance" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-29</strong></td>
+          <td class="col-rf"><code>RF-2.1 / RF-2.3</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Bloqueo de cambio de categoría en habitación ocupada</div>
+            <div class="case-steps">Con Hab. 201 (Matrimonial) en estado Ocupada, intentar editarla como Admin cambiándola a categoría Simple.</div>
+            <div class="case-module-tag">Módulo 7: Casos Borde, Antifraude Avanzado y Balance</div>
+          </td>
+          <td class="col-expected">Bloquea la edición con HTTP 409 para evitar incongruencia de aforo en una estadía activa.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Intento de cambiar Hab. 201 Ocupada de Matrimonial a Simple bloqueado (HTTP 409): &quot;No se puede cambiar la categoría de una habitación mientras está Ocupada.&quot;.</div>
+          </td>
+          <td class="col-time">75.7 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 7: Casos Borde, Antifraude Avanzado y Balance" data-risk="BA" data-status="PASS">
+          <td class="col-id"><strong>CP-30</strong></td>
+          <td class="col-rf"><code>RF-4.4 / HU-4.4</code></td>
+          <td><span class="risk-pill risk-ba">Negativa (BA)</span></td>
+          <td>
+            <div class="case-title">Bloqueo de doble Upgrade / Upgrade sobre estadía Por Días</div>
+            <div class="case-steps">Ejecutar Upgrade de Horas a Día sobre una estadía activa e intentar pulsar Upgrade por segunda vez.</div>
+            <div class="case-module-tag">Módulo 7: Casos Borde, Antifraude Avanzado y Balance</div>
+          </td>
+          <td class="col-expected">El segundo intento es rechazado con HTTP 409 sin generar pagos duplicados.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Segundo Upgrade bloqueado (HTTP 409): &quot;Solo las estadías en modalidad Por Horas pueden convertirse a Por Día.&quot;; exactamente 2 pagos registrados (sin cobro duplicado).</div>
+          </td>
+          <td class="col-time">41.3 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 7: Casos Borde, Antifraude Avanzado y Balance" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-31</strong></td>
+          <td class="col-rf"><code>RF-1.3 / HU-1.3</code></td>
+          <td><span class="risk-pill risk-ab">Positiva / Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Aislamiento de caja entre recepcionistas y Balance Consolidado</div>
+            <div class="case-steps">recepcion1 y recepcion2 abren turnos y cobran en habitaciones distintas; recepcion2 intenta ver el turno de recepcion1 y Admin consulta el Balance Consolidado.</div>
+            <div class="case-module-tag">Módulo 7: Casos Borde, Antifraude Avanzado y Balance</div>
+          </td>
+          <td class="col-expected">recepcion2 recibe HTTP 403 al consultar el turno ajeno; cada recepcionista ve solo su propio balance y Admin visualiza el Balance Consolidado exacto de ambos.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Turno ajeno bloqueado (HTTP 403); Balance OWN de recepcion1 = S/ 36.00; Balance consolidado Admin = S/ 90.00 (2 estadías).</div>
+          </td>
+          <td class="col-time">116.4 ms</td>
+          <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
+        </tr>
+
+        <tr class="qa-row" data-module="Módulo 7: Casos Borde, Antifraude Avanzado y Balance" data-risk="AB" data-status="PASS">
+          <td class="col-id"><strong>CP-32</strong></td>
+          <td class="col-rf"><code>RF-1.1 / HU-1.1</code></td>
+          <td><span class="risk-pill risk-ab">Negativa (AB)</span></td>
+          <td>
+            <div class="case-title">Rechazo de token JWT manipulado o falso</div>
+            <div class="case-steps">Obtener un token válido de Recepcionista, alterar su payload/firma (simulando escalada a ADMIN) y enviarlo a /api/audit y /api/rooms.</div>
+            <div class="case-module-tag">Módulo 7: Casos Borde, Antifraude Avanzado y Balance</div>
+          </td>
+          <td class="col-expected">La verificación HMAC-SHA256 (Web Crypto) rechaza el token manipulado devolviendo HTTP 401.</td>
+          <td class="col-evidence">
+            <div class="evidence-ok">Tokens manipulados y malformados rechazados por Web Crypto HS256 con HTTP 401 en /api/rooms y /api/audit.</div>
+          </td>
+          <td class="col-time">37.6 ms</td>
           <td class="col-status"><span class="status-badge badge-pass">APROBADO</span></td>
         </tr>
           </tbody>
@@ -738,7 +841,7 @@
 
     <footer class="footer-note">
       <span>Generado automáticamente por <strong>sistema-hotel-pms-qa/run-qa.mjs</strong> contra el código real del sistema.</span>
-      <span>ISO timestamp: 2026-12-02T03:00:06.032Z</span>
+      <span>ISO timestamp: 2026-12-02T03:05:32.612Z</span>
     </footer>
   </div>
 

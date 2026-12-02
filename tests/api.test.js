@@ -657,4 +657,125 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(balToday.data.balance.by_concept.UPGRADE_DIA, 64);
     assert.equal(balToday.data.balance.by_concept.HORA_EXTRA, 28);
   });
+
+  /**
+   * PRUEBA 11 — CP-27 (Bloqueo de doble hospedaje simultáneo por DNI).
+   * Qué prueba:
+   * - Que un huésped actualmente hospedado en una habitación activa (DNI 70112233 en Hab. 401)
+   *   no pueda registrarse simultáneamente en otra habitación disponible (Hab. 102 -> HTTP 409).
+   */
+  it('CP-27: Impide registrar el mismo DNI hospedado activamente en dos habitaciones simultáneas', async () => {
+    const roomsRes = await api('/api/rooms', { token: recepToken });
+    const room102 = roomsRes.data.rooms.find((r) => r.room_number === '102');
+
+    const dupActive = await api('/api/stays/checkin', {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        room_id: room102.id,
+        modality: 'HORAS',
+        quantity: 2,
+        payment_method: 'EFECTIVO',
+        guests: [{ dni: '70112233', first_name: 'Jorge Diego', last_name: 'Salazar Vargas', birth_date: '1998-08-21' }],
+      },
+    });
+    assert.equal(dupActive.status, 409);
+    assert.match(dupActive.data.error, /Hab\. 401/);
+  });
+
+  /**
+   * PRUEBA 12 — CP-28 y CP-29 (Snapshot de tarifas y bloqueo de cambio de categoría en habitación Ocupada).
+   * Qué prueba:
+   * - CP-29: Que el Administrador no pueda cambiar la categoría de una habitación mientras está Ocupada (Hab. 401 Matrimonial -> Simple => HTTP 409).
+   * - CP-28: Que al actualizar el precio de la Hab. 401 ocupada (manteniendo su categoría), la estadía en curso conserve su tarifa congelada (daily_rate_snapshot = 120).
+   */
+  it('CP-28 y CP-29: Bloquea cambiar categoría de habitación ocupada y congela tarifas (snapshot) en estadías activas', async () => {
+    const roomsRes = await api('/api/rooms', { token: adminToken });
+    const room401 = roomsRes.data.rooms.find((r) => r.room_number === '401');
+    const stayId401 = room401.active_stay.id;
+
+    // CP-29: Intento de cambiar categoría mientras está Ocupada -> 409
+    const badCategory = await api(`/api/rooms/${room401.id}`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { room_number: '401', floor: 4, category: 'Simple', hourly_rate: 30, daily_rate: 120 },
+    });
+    assert.equal(badCategory.status, 409);
+
+    // CP-28: Subir tarifas en catálogo no altera la estadía en curso
+    const raisePrice = await api(`/api/rooms/${room401.id}`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { room_number: '401', floor: 4, category: 'Matrimonial', hourly_rate: 60, daily_rate: 250 },
+    });
+    assert.equal(raisePrice.status, 200);
+
+    const stayDetail = await api(`/api/stays/${stayId401}`, { token: recepToken });
+    assert.equal(stayDetail.data.stay.daily_rate_snapshot, 120);
+    assert.equal(stayDetail.data.stay.base_amount, 240);
+    assert.equal(stayDetail.data.stay.current_room_daily_rate, 250);
+  });
+
+  /**
+   * PRUEBA 13 — CP-30 (Bloqueo de Upgrade sobre estadía ya en modalidad Por Días).
+   * Qué prueba:
+   * - Que intentar convertir a "Por Día" una estadía que ya está en modalidad DIAS (Hab. 401)
+   *   sea rechazado con HTTP 409 sin generar cobros duplicados.
+   */
+  it('CP-30: Bloquea ejecutar Upgrade sobre una estadía que ya está en modalidad Por Días', async () => {
+    const roomsRes = await api('/api/rooms', { token: recepToken });
+    const room401 = roomsRes.data.rooms.find((r) => r.room_number === '401');
+
+    const badUpgrade = await api(`/api/stays/${room401.active_stay.id}/upgrade`, {
+      method: 'POST',
+      token: recepToken,
+      body: { payment_method: 'EFECTIVO' },
+    });
+    assert.equal(badUpgrade.status, 409);
+  });
+
+  /**
+   * PRUEBA 14 — CP-31 (Aislamiento de turnos de caja y balance entre distintos recepcionistas).
+   * Qué prueba:
+   * - Que un segundo recepcionista (recepcion2) reciba HTTP 403 al intentar inspeccionar el turno de caja de recepcion1.
+   * - Que el balance consultado por recepcion2 muestre solo sus propios ingresos (scope === 'OWN', S/ 0.00 sin mezclar lo cobrado por recepcion1).
+   */
+  it('CP-31: Aísla los turnos de caja y el balance entre distintos recepcionistas (HTTP 403 en turno ajeno)', async () => {
+    const r2Login = await api('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'recepcion2', password: 'Recep123!' },
+    });
+    assert.equal(r2Login.status, 200);
+    const recep2Token = r2Login.data.token;
+
+    const r1Shifts = await api('/api/cash-shifts', { token: recepToken });
+    const r1ShiftId = r1Shifts.data.shifts[0].id;
+
+    const forbiddenShift = await api(`/api/cash-shifts/${r1ShiftId}`, { token: recep2Token });
+    assert.equal(forbiddenShift.status, 403);
+
+    const balR2 = await api('/api/cash-shifts/balance?period=today', { token: recep2Token });
+    assert.equal(balR2.status, 200);
+    assert.equal(balR2.data.balance.scope, 'OWN');
+    assert.equal(balR2.data.balance.total_general, 0);
+  });
+
+  /**
+   * PRUEBA 15 — CP-32 (Rechazo criptográfico de tokens JWT manipulados o malformados).
+   * Qué prueba:
+   * - Que la firma HMAC-SHA256 (Web Crypto API) rechace con HTTP 401 cualquier token cuya firma haya sido alterada
+   *   o que tenga formato inválido al intentar acceder a rutas protegidas.
+   */
+  it('CP-32: Rechaza tokens JWT manipulados o malformados con HTTP 401 (Web Crypto HS256)', async () => {
+    const parts = recepToken.split('.');
+    const tamperedToken = `${parts[0]}.${parts[1]}.firmaFalsaManipulada1234567890`;
+
+    const res1 = await api('/api/rooms', { token: tamperedToken });
+    const res2 = await api('/api/audit', { token: tamperedToken });
+    const res3 = await api('/api/rooms', { token: 'token-invalido' });
+
+    assert.equal(res1.status, 401);
+    assert.equal(res2.status, 401);
+    assert.equal(res3.status, 401);
+  });
 });

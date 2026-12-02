@@ -1,12 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Wallet, Lock, Unlock, Eye, X } from 'lucide-react';
+import { Wallet, Lock, Unlock, Eye, X, BarChart3 } from 'lucide-react';
 import { apiFetch } from '../api/client.js';
 import { formatDateTimePeru, formatMoney, PAYMENT_METHOD_LABELS } from '../utils/formatters.js';
+
+const PERIOD_OPTIONS = [
+  { key: 'today', label: 'Hoy' },
+  { key: 'week', label: 'Últimos 7 días' },
+  { key: 'month', label: 'Este mes' },
+  { key: 'all', label: 'Todo' },
+];
 
 export default function CashShiftsPage({ activeShift, onOpenShiftModal, notify }) {
   const [shifts, setShifts] = useState([]);
   const [currentDetail, setCurrentDetail] = useState(null);
   const [selectedReport, setSelectedReport] = useState(null);
+  const [period, setPeriod] = useState('today');
+  const [balance, setBalance] = useState(null);
 
   async function loadShifts() {
     try {
@@ -21,9 +30,22 @@ export default function CashShiftsPage({ activeShift, onOpenShiftModal, notify }
     }
   }
 
+  async function loadBalance(selectedPeriod) {
+    try {
+      const res = await apiFetch(`/api/cash-shifts/balance?period=${selectedPeriod}`);
+      setBalance(res.balance);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
   useEffect(() => {
     loadShifts();
   }, [activeShift?.id]);
+
+  useEffect(() => {
+    loadBalance(period);
+  }, [period, activeShift?.id]);
 
   async function openReport(shiftId) {
     try {
@@ -34,8 +56,121 @@ export default function CashShiftsPage({ activeShift, onOpenShiftModal, notify }
     }
   }
 
+  const totalBalance = Number(balance?.total_general || 0);
+  const pctEfectivo = totalBalance > 0 ? Math.round((balance.total_efectivo / totalBalance) * 100) : 0;
+  const pctYape = totalBalance > 0 ? Math.round((balance.total_yape_plin / totalBalance) * 100) : 0;
+  const pctTarjeta = totalBalance > 0 ? Math.max(0, 100 - pctEfectivo - pctYape) : 0;
+
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
+      {/* Balance Consolidado de Ingresos (solo visualización) */}
+      <div className="card">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.85rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <div>
+            <h1 style={{ fontSize: '1.25rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <BarChart3 size={22} color="#1e40af" /> Balance de Ingresos
+            </h1>
+            <p style={{ fontSize: '0.84rem', color: '#64748b' }}>
+              {balance?.scope === 'ALL'
+                ? 'Resumen consolidado de todos los ingresos registrados en el hotel.'
+                : 'Resumen consolidado de los ingresos registrados en tus turnos.'}
+            </p>
+          </div>
+
+          <div className="filter-bar">
+            {PERIOD_OPTIONS.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                className={`filter-btn ${period === opt.key ? 'active' : ''}`}
+                onClick={() => setPeriod(opt.key)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="kpi-grid" style={{ marginBottom: '0.9rem' }}>
+          <div className="kpi-card">
+            <div className="kpi-label">Efectivo ({pctEfectivo}%)</div>
+            <div className="kpi-value" style={{ color: '#059669' }}>
+              {formatMoney(balance?.total_efectivo)}
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Yape / Plin ({pctYape}%)</div>
+            <div className="kpi-value" style={{ color: '#7c3aed' }}>
+              {formatMoney(balance?.total_yape_plin)}
+            </div>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-label">Tarjeta ({pctTarjeta}%)</div>
+            <div className="kpi-value" style={{ color: '#2563eb' }}>
+              {formatMoney(balance?.total_tarjeta)}
+            </div>
+          </div>
+          <div className="kpi-card" style={{ background: '#0f172a', color: '#fff' }}>
+            <div className="kpi-label" style={{ color: '#94a3b8' }}>
+              Balance Total ({balance?.stays_count || 0} estadías · {balance?.payments_count || 0} cobros)
+            </div>
+            <div className="kpi-value">{formatMoney(balance?.total_general)}</div>
+          </div>
+        </div>
+
+        {totalBalance > 0 && (
+          <div style={{ marginBottom: '0.85rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                height: '10px',
+                borderRadius: '999px',
+                overflow: 'hidden',
+                background: '#e2e8f0',
+              }}
+            >
+              {pctEfectivo > 0 && <div style={{ width: `${pctEfectivo}%`, background: '#059669' }} />}
+              {pctYape > 0 && <div style={{ width: `${pctYape}%`, background: '#7c3aed' }} />}
+              {pctTarjeta > 0 && <div style={{ width: `${pctTarjeta}%`, background: '#2563eb' }} />}
+            </div>
+          </div>
+        )}
+
+        <div
+          style={{
+            display: 'flex',
+            gap: '1rem',
+            flexWrap: 'wrap',
+            fontSize: '0.82rem',
+            color: '#475569',
+            paddingTop: '0.5rem',
+            borderTop: '1px solid #f1f5f9',
+          }}
+        >
+          <span>
+            Check-in: <strong>{formatMoney(balance?.by_concept?.CHECK_IN)}</strong>
+          </span>
+          <span>
+            Upgrades a Día: <strong>{formatMoney(balance?.by_concept?.UPGRADE_DIA)}</strong>
+          </span>
+          <span>
+            Horas Extra: <strong>{formatMoney(balance?.by_concept?.HORA_EXTRA)}</strong>
+          </span>
+          <span>
+            Saldos Check-out: <strong>{formatMoney(balance?.by_concept?.CHECK_OUT_SALDO)}</strong>
+          </span>
+        </div>
+      </div>
+
       <div className="card">
         <div
           style={{
@@ -48,9 +183,9 @@ export default function CashShiftsPage({ activeShift, onOpenShiftModal, notify }
           }}
         >
           <div>
-            <h1 style={{ fontSize: '1.25rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Wallet size={22} color="#1e40af" /> Control de Turnos y Caja (RF-1.3)
-            </h1>
+            <h2 style={{ fontSize: '1.1rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Wallet size={20} color="#1e40af" /> Control de Turnos y Caja (RF-1.3)
+            </h2>
             <p style={{ fontSize: '0.84rem', color: '#64748b' }}>
               Cuadre exacto por Efectivo, Yape/Plin y Tarjetas. Los reportes cerrados quedan
               bloqueados en modo solo lectura.

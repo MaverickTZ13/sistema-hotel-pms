@@ -9,6 +9,7 @@ import { handleGetSettings, handleUpdateSettings } from './routes/settings.js';
 import {
   handleCloseCashShift,
   handleCurrentCashShift,
+  handleGetBalance,
   handleGetCashShiftById,
   handleListCashShifts,
   handleOpenCashShift,
@@ -85,7 +86,10 @@ export async function handleApiRequest(request, env) {
       return await handleUpdateSettings(request, env);
     }
 
-    // Cash Shifts
+    // Cash Shifts & Balance
+    if (path === '/api/cash-shifts/balance' && method === 'GET') {
+      return await handleGetBalance(request, env, url);
+    }
     if (path === '/api/cash-shifts/current' && method === 'GET') {
       return await handleCurrentCashShift(request, env);
     }

@@ -1,7 +1,7 @@
 import { HttpError, jsonResponse, readJsonBody } from '../http.js';
 import { authenticate } from '../middleware/auth.js';
 import { buildAuditStatement } from '../services/audit.js';
-import { roundMoney } from '../services/pricing.js';
+import { getPeruDateParts, roundMoney } from '../services/pricing.js';
 
 async function computeShiftBreakdown(db, shiftId) {
   const { results } = await db
@@ -281,5 +281,93 @@ export async function handleCloseCashShift(request, env) {
       ...closedShift,
       payments: paymentsRes.results || [],
     },
+  });
+}
+
+// GET /api/cash-shifts/balance?period=today|week|month|all — Balance consolidado (solo visualización)
+export async function handleGetBalance(request, env, url) {
+  const user = await authenticate(request, env);
+  const rawPeriod = (url.searchParams.get('period') || 'today').toLowerCase();
+  const period = ['today', 'week', 'month', 'all'].includes(rawPeriod) ? rawPeriod : 'today';
+
+  const now = new Date();
+  const peru = getPeruDateParts(now);
+  const PERU_OFFSET_MS = -300 * 60 * 1000;
+
+  let fromIso = null;
+  if (period === 'today') {
+    fromIso = new Date(Date.UTC(peru.year, peru.month - 1, peru.day, 0, 0, 0) - PERU_OFFSET_MS).toISOString();
+  } else if (period === 'week') {
+    fromIso = new Date(Date.UTC(peru.year, peru.month - 1, peru.day - 6, 0, 0, 0) - PERU_OFFSET_MS).toISOString();
+  } else if (period === 'month') {
+    fromIso = new Date(Date.UTC(peru.year, peru.month - 1, 1, 0, 0, 0) - PERU_OFFSET_MS).toISOString();
+  }
+
+  const conditions = [];
+  const params = [];
+  if (user.role !== 'ADMIN') {
+    conditions.push('p.user_id = ?');
+    params.push(user.id);
+  }
+  if (fromIso) {
+    conditions.push('p.created_at >= ?');
+    params.push(fromIso);
+  }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const [byMethodRes, byConceptRes, statsRes] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT p.method, COALESCE(SUM(p.amount), 0) AS total, COUNT(*) AS count
+       FROM payments p
+       ${whereClause}
+       GROUP BY p.method`
+    ).bind(...params),
+    env.DB.prepare(
+      `SELECT p.concept, COALESCE(SUM(p.amount), 0) AS total
+       FROM payments p
+       ${whereClause}
+       GROUP BY p.concept`
+    ).bind(...params),
+    env.DB.prepare(
+      `SELECT COUNT(DISTINCT p.stay_id) AS stays_count, COUNT(*) AS payments_count
+       FROM payments p
+       ${whereClause}`
+    ).bind(...params),
+  ]);
+
+  const methodTotals = { EFECTIVO: 0, YAPE_PLIN: 0, TARJETA: 0 };
+  for (const row of byMethodRes.results || []) {
+    methodTotals[row.method] = roundMoney(row.total);
+  }
+
+  const byConcept = {
+    CHECK_IN: 0,
+    UPGRADE_DIA: 0,
+    HORA_EXTRA: 0,
+    CHECK_OUT_SALDO: 0,
+  };
+  for (const row of byConceptRes.results || []) {
+    byConcept[row.concept] = roundMoney(row.total);
+  }
+
+  const stats = (statsRes.results || [])[0] || { stays_count: 0, payments_count: 0 };
+  const totalGeneral = roundMoney(
+    methodTotals.EFECTIVO + methodTotals.YAPE_PLIN + methodTotals.TARJETA
+  );
+
+  return jsonResponse({
+    balance: {
+      period,
+      scope: user.role === 'ADMIN' ? 'ALL' : 'OWN',
+      from: fromIso,
+      total_efectivo: methodTotals.EFECTIVO,
+      total_yape_plin: methodTotals.YAPE_PLIN,
+      total_tarjeta: methodTotals.TARJETA,
+      total_general: totalGeneral,
+      stays_count: Number(stats.stays_count || 0),
+      payments_count: Number(stats.payments_count || 0),
+      by_concept: byConcept,
+    },
+    server_time: now.toISOString(),
   });
 }

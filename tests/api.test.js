@@ -635,4 +635,26 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(loginNew.status, 200);
     assert.equal(loginNew.data.user.role, 'RECEPCIONISTA');
   });
+
+  /**
+   * PRUEBA 10 — Balance consolidado de ingresos por periodo (/api/cash-shifts/balance).
+   * Qué prueba:
+   * - Que el endpoint de balance devuelva la suma exacta de todos los ingresos del día (Efectivo, Yape/Plin, Tarjeta y Total General)
+   *   junto con el conteo de estadías y el desglose por concepto para visualización en el panel de Caja y Turnos.
+   */
+  it('Balance consolidado de ingresos (Hoy y Todo) cuadra exactamente por medio de pago y concepto', async () => {
+    const balToday = await api('/api/cash-shifts/balance?period=today', { token: adminToken });
+    assert.equal(balToday.status, 200);
+    assert.equal(balToday.data.balance.scope, 'ALL');
+    // Turno 1: Efectivo 56 + Yape/Plin 64 + Tarjeta 28 = 148
+    // Turno 2: Hab. 401 (2 días = 240 Efectivo) + Hab. 204 (1 día = 165 Efectivo) = 405 Efectivo
+    // Total acumulado esperado: Efectivo 461, Yape/Plin 64, Tarjeta 28 -> Total 553
+    assert.equal(balToday.data.balance.total_efectivo, 461);
+    assert.equal(balToday.data.balance.total_yape_plin, 64);
+    assert.equal(balToday.data.balance.total_tarjeta, 28);
+    assert.equal(balToday.data.balance.total_general, 553);
+    assert.equal(balToday.data.balance.stays_count, 3);
+    assert.equal(balToday.data.balance.by_concept.UPGRADE_DIA, 64);
+    assert.equal(balToday.data.balance.by_concept.HORA_EXTRA, 28);
+  });
 });

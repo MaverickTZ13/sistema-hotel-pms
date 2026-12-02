@@ -205,6 +205,13 @@ export default function DashboardPage({
           serverNowMs={serverNowMs}
           onClose={() => setSelectedForStay(null)}
           onNeedOpenShift={onOpenShiftModal}
+          onGuestAdded={(res) => {
+            notify(
+              `Acompañante registrado en Hab. ${res.stay.room_number} (${res.stay.guests.length}/${res.stay.max_capacity}).`,
+              'success'
+            );
+            onRefresh();
+          }}
           onUpgraded={(res) => {
             notify(
               `Upgrade aplicado en Hab. ${res.stay.room_number}. Diferencial cobrado: S/ ${res.differential_paid.toFixed(2)}.`,

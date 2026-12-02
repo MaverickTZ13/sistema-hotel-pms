@@ -23,6 +23,7 @@ import {
 } from './routes/rooms.js';
 import { handleGuestByDni } from './routes/guests.js';
 import {
+  handleAddStayGuest,
   handleCheckIn,
   handleCheckOut,
   handleGetStayById,
@@ -136,6 +137,10 @@ export async function handleApiRequest(request, env) {
     // Stays
     if (path === '/api/stays/checkin' && method === 'POST') {
       return await handleCheckIn(request, env);
+    }
+    const stayGuestsMatch = /^\/api\/stays\/(\d+)\/guests$/.exec(path);
+    if (stayGuestsMatch && method === 'POST') {
+      return await handleAddStayGuest(request, env, stayGuestsMatch[1]);
     }
     const stayUpgradeMatch = /^\/api\/stays\/(\d+)\/upgrade$/.exec(path);
     if (stayUpgradeMatch && method === 'POST') {

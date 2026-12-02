@@ -6,6 +6,8 @@ import {
   Clock,
   AlertTriangle,
   Users,
+  UserPlus,
+  CheckCircle2,
   Receipt,
   ShieldAlert,
 } from 'lucide-react';
@@ -14,14 +16,25 @@ import {
   formatDateTimePeru,
   formatDurationHHMMSS,
   formatMoney,
+  getPeruTodayISO,
   PAYMENT_METHOD_LABELS,
+  validateBirthDateClient,
 } from '../utils/formatters.js';
+
+const EMPTY_COMPANION = {
+  dni: '',
+  first_name: '',
+  last_name: '',
+  birth_date: '',
+  autocompleted: false,
+};
 
 export default function StayDetailModal({
   room,
   activeShift,
   serverNowMs,
   onClose,
+  onGuestAdded,
   onUpgraded,
   onCheckedOut,
   onNeedOpenShift,
@@ -33,6 +46,9 @@ export default function StayDetailModal({
   const [upgradeMethod, setUpgradeMethod] = useState('EFECTIVO');
   const [checkoutMethod, setCheckoutMethod] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showAddGuest, setShowAddGuest] = useState(false);
+  const [newGuest, setNewGuest] = useState(EMPTY_COMPANION);
+  const [addingGuest, setAddingGuest] = useState(false);
 
   const stayId = room.active_stay?.id;
 
@@ -97,6 +113,81 @@ export default function StayDetailModal({
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  const todayPeruIso = getPeruTodayISO(serverNowMs);
+  const newGuestEval = validateBirthDateClient(newGuest.birth_date, serverNowMs);
+  const newGuestIsFuture = Boolean(newGuest.birth_date) && newGuestEval.isFuture;
+  const newGuestIsInvalid = Boolean(newGuest.birth_date) && !newGuestEval.valid && !newGuestEval.isFuture;
+  const newGuestAge = newGuestEval.valid ? newGuestEval.age : null;
+
+  async function handleNewGuestDniChange(rawValue) {
+    const clean = rawValue.replace(/\D/g, '').slice(0, 8);
+    setNewGuest((prev) => ({ ...prev, dni: clean, autocompleted: false }));
+    if (clean.length === 8) {
+      try {
+        const res = await apiFetch(`/api/guests/by-dni/${clean}`);
+        if (res.found && res.guest) {
+          setNewGuest((prev) =>
+            prev.dni === clean
+              ? {
+                  ...prev,
+                  first_name: res.guest.first_name,
+                  last_name: res.guest.last_name,
+                  birth_date: res.guest.birth_date,
+                  autocompleted: true,
+                }
+              : prev
+          );
+        }
+      } catch {
+        // Silencioso si no hay coincidencia
+      }
+    }
+  }
+
+  async function handleAddCompanion(e) {
+    e.preventDefault();
+    setError('');
+
+    if (!/^\d{8}$/.test(newGuest.dni)) {
+      setError('El DNI debe tener exactamente 8 dígitos numéricos.');
+      return;
+    }
+    if (!newGuest.first_name.trim() || !newGuest.last_name.trim() || !newGuest.birth_date) {
+      setError('Complete nombres, apellidos y fecha de nacimiento del acompañante.');
+      return;
+    }
+    const ev = validateBirthDateClient(newGuest.birth_date, serverNowMs);
+    if (!ev.valid) {
+      setError(
+        ev.isFuture
+          ? 'La fecha de nacimiento del acompañante no puede ser futura.'
+          : 'La fecha de nacimiento del acompañante es inválida.'
+      );
+      return;
+    }
+
+    setAddingGuest(true);
+    try {
+      const res = await apiFetch(`/api/stays/${stayId}/guests`, {
+        method: 'POST',
+        body: {
+          dni: newGuest.dni,
+          first_name: newGuest.first_name.trim(),
+          last_name: newGuest.last_name.trim(),
+          birth_date: newGuest.birth_date,
+        },
+      });
+      setNewGuest(EMPTY_COMPANION);
+      setShowAddGuest(false);
+      await loadDetail();
+      if (onGuestAdded) onGuestAdded(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAddingGuest(false);
     }
   }
 
@@ -197,11 +288,40 @@ export default function StayDetailModal({
                 </div>
               </div>
 
-              {/* Huéspedes registrados */}
+              {/* Huéspedes registrados + opción de agregar acompañante tardío si hay cupo */}
               <div className="card" style={{ marginBottom: '1rem', padding: '0.9rem' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.86rem', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Users size={15} /> Huéspedes Registrados ({detail.guests.length}/{detail.max_capacity})
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '0.5rem',
+                    gap: '0.5rem',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Users size={15} /> Huéspedes Registrados ({detail.guests.length}/{detail.max_capacity})
+                  </div>
+
+                  {detail.guests.length < detail.max_capacity ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setShowAddGuest((prev) => !prev);
+                        setError('');
+                      }}
+                    >
+                      <UserPlus size={14} /> {showAddGuest ? 'Ocultar formulario' : 'Agregar Acompañante'}
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                      Aforo máximo alcanzado
+                    </span>
+                  )}
                 </div>
+
                 {detail.guests.map((g) => (
                   <div
                     key={g.id}
@@ -224,6 +344,147 @@ export default function StayDetailModal({
                     </span>
                   </div>
                 ))}
+
+                {showAddGuest && detail.guests.length < detail.max_capacity && (
+                  <form
+                    onSubmit={handleAddCompanion}
+                    noValidate
+                    style={{
+                      marginTop: '0.75rem',
+                      padding: '0.85rem',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '10px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: '0.55rem',
+                      }}
+                    >
+                      <strong style={{ fontSize: '0.82rem', color: '#1e293b' }}>
+                        Nuevo Acompañante ({detail.guests.length + 1}/{detail.max_capacity})
+                      </strong>
+                      {newGuest.autocompleted && (
+                        <span
+                          style={{
+                            fontSize: '0.74rem',
+                            color: '#059669',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                          }}
+                        >
+                          <CheckCircle2 size={13} /> Cliente frecuente autocompletado
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="form-grid">
+                      <div className="form-field">
+                        <label>DNI (8 dígitos) *</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={8}
+                          placeholder="Ej. 45678912"
+                          value={newGuest.dni}
+                          onChange={(e) => handleNewGuestDniChange(e.target.value)}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>
+                          Fecha de Nacimiento *{' '}
+                          {newGuestIsFuture && (
+                            <span style={{ color: '#dc2626' }}>(Fecha futura inválida)</span>
+                          )}
+                          {newGuestIsInvalid && (
+                            <span style={{ color: '#dc2626' }}>(Fecha inválida)</span>
+                          )}
+                          {newGuestAge !== null && (
+                            <span style={{ color: newGuestAge < 18 ? '#b45309' : '#059669' }}>
+                              ({newGuestAge} {newGuestAge === 1 ? 'año' : 'años'})
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          type="date"
+                          min="1900-01-01"
+                          max={todayPeruIso}
+                          value={newGuest.birth_date}
+                          onChange={(e) =>
+                            setNewGuest((prev) => ({ ...prev, birth_date: e.target.value }))
+                          }
+                          style={
+                            newGuestIsFuture || newGuestIsInvalid
+                              ? { borderColor: '#dc2626', background: '#fef2f2' }
+                              : undefined
+                          }
+                          required
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Nombres *</label>
+                        <input
+                          type="text"
+                          placeholder="Nombres completos"
+                          value={newGuest.first_name}
+                          onChange={(e) =>
+                            setNewGuest((prev) => ({ ...prev, first_name: e.target.value }))
+                          }
+                          required
+                        />
+                      </div>
+
+                      <div className="form-field">
+                        <label>Apellidos *</label>
+                        <input
+                          type="text"
+                          placeholder="Apellidos completos"
+                          value={newGuest.last_name}
+                          onChange={(e) =>
+                            setNewGuest((prev) => ({ ...prev, last_name: e.target.value }))
+                          }
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'flex-end',
+                        gap: '0.5rem',
+                        marginTop: '0.7rem',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => {
+                          setShowAddGuest(false);
+                          setNewGuest(EMPTY_COMPANION);
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={addingGuest || newGuestIsFuture || newGuestIsInvalid}
+                      >
+                        <UserPlus size={14} /> {addingGuest ? 'Guardando...' : 'Guardar Acompañante'}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
 
               {/* HU-4.4: Upgrade de Por Horas a Estadía por Día */}

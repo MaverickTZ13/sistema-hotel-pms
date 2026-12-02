@@ -658,3 +658,143 @@ export async function handleCheckOut(request, env, idParam) {
     server_time: nowIso,
   });
 }
+
+// POST /api/stays/:id/guests — Agregar acompañante a una estadía activa respetando candado de capacidad y auditoría
+export async function handleAddStayGuest(request, env, idParam) {
+  const user = await authenticate(request, env);
+  const stayId = Number(idParam);
+  const body = await readJsonBody(request);
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const stay = await getStayFullDetails(env.DB, stayId);
+  if (!stay || stay.status !== 'ACTIVE') {
+    throw new HttpError(404, 'Estadía activa no encontrada.');
+  }
+
+  const allowedMax = CATEGORY_CAPACITY[stay.category];
+  if (stay.guests.length >= allowedMax) {
+    throw new HttpError(
+      400,
+      `Error de incongruencia habitacional: la habitación ${stay.room_number} (${stay.category}) admite máximo ${allowedMax} persona(s) sin excepciones.`,
+      'CAPACITY_MISMATCH'
+    );
+  }
+
+  const dni = String(body?.dni || '').trim();
+  const firstName = String(body?.first_name || '').trim();
+  const lastName = String(body?.last_name || '').trim();
+  const birthDate = String(body?.birth_date || '').trim();
+
+  if (!/^\d{8}$/.test(dni)) {
+    throw new HttpError(400, 'El DNI debe tener exactamente 8 dígitos numéricos.');
+  }
+  if (stay.guests.some((g) => g.dni === dni)) {
+    throw new HttpError(
+      400,
+      `No se puede registrar el mismo DNI dos veces en la misma habitación (${dni}).`
+    );
+  }
+  if (!firstName || !lastName) {
+    throw new HttpError(400, 'Nombres y apellidos del acompañante son obligatorios.');
+  }
+  if (!birthDate) {
+    throw new HttpError(400, 'La fecha de nacimiento del acompañante es obligatoria.');
+  }
+
+  const age = calculateAgeServerSide(birthDate, now);
+  if (age === null) {
+    throw new HttpError(400, `Fecha de nacimiento inválida para el acompañante (DNI ${dni}).`, 'INVALID_BIRTH_DATE');
+  }
+  if (age < 0) {
+    throw new HttpError(
+      400,
+      `La fecha de nacimiento del acompañante (DNI ${dni}) no puede ser futura.`,
+      'INVALID_BIRTH_DATE'
+    );
+  }
+  if (age > 125) {
+    throw new HttpError(
+      400,
+      `Fecha de nacimiento fuera de rango para el acompañante (DNI ${dni}).`,
+      'INVALID_BIRTH_DATE'
+    );
+  }
+
+  const allowsMinorCompanion = ['Matrimonial', 'Doble', 'Triple'].includes(stay.category);
+  if (age < 18 && !allowsMinorCompanion) {
+    throw new HttpError(
+      400,
+      `No se permite el ingreso a menores de 18 años en esta categoría de habitación (DNI ${dni}).`,
+      'UNDERAGE_BLOCKED'
+    );
+  }
+
+  const activeElsewhere = await env.DB.prepare(
+    `SELECT r.room_number
+     FROM stay_guests sg
+     JOIN guests gu ON gu.id = sg.guest_id
+     JOIN stays st ON st.id = sg.stay_id
+     JOIN rooms r ON r.id = st.room_id
+     WHERE gu.dni = ? AND st.status = 'ACTIVE'
+     LIMIT 1`
+  )
+    .bind(dni)
+    .first();
+
+  if (activeElsewhere) {
+    throw new HttpError(
+      409,
+      `El huésped con DNI ${dni} ya se encuentra hospedado actualmente en la Hab. ${activeElsewhere.room_number}.`
+    );
+  }
+
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO guests (dni, first_name, last_name, birth_date, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(dni) DO UPDATE SET
+           first_name = excluded.first_name,
+           last_name = excluded.last_name,
+           birth_date = excluded.birth_date,
+           updated_at = excluded.updated_at`
+      ).bind(dni, firstName, lastName, birthDate, nowIso, nowIso),
+      env.DB.prepare(
+        `INSERT INTO stay_guests (stay_id, guest_id, is_titular)
+         VALUES (
+           (SELECT id FROM stays WHERE id = ? AND status = 'ACTIVE' AND (SELECT COUNT(*) FROM stay_guests WHERE stay_id = ?) < ?),
+           (SELECT id FROM guests WHERE dni = ?),
+           0
+         )`
+      ).bind(stayId, stayId, allowedMax, dni),
+      buildAuditStatement(env.DB, {
+        user,
+        roomId: stay.room_id,
+        roomNumber: stay.room_number,
+        action: 'AGREGAR_HUESPED',
+        details: `${user.full_name} agregó acompañante ${firstName} ${lastName} (DNI ${dni}, ${age} años) a Hab. ${stay.room_number} (${stay.guests.length + 1}/${allowedMax}).`,
+        createdAt: nowIso,
+      }),
+    ]);
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (msg.includes('NOT NULL')) {
+      throw new HttpError(
+        400,
+        `No se pudo agregar el acompañante: la estadía ya no está activa o alcanzó su capacidad máxima (${allowedMax}).`,
+        'CAPACITY_MISMATCH'
+      );
+    }
+    if (msg.includes('UNIQUE') || msg.includes('PRIMARY KEY')) {
+      throw new HttpError(
+        400,
+        `No se puede registrar el mismo DNI dos veces en la misma habitación (${dni}).`
+      );
+    }
+    throw err;
+  }
+
+  const updatedStay = await getStayFullDetails(env.DB, stayId);
+  return jsonResponse({ stay: updatedStay, server_time: nowIso }, 201);
+}

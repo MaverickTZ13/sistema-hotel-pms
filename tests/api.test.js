@@ -778,4 +778,49 @@ describe('Sistema Web de Reserva de Hotel (Cloudflare Pages Functions + D1) — 
     assert.equal(res2.status, 401);
     assert.equal(res3.status, 401);
   });
+
+  /**
+   * PRUEBA 16 — CP-33 (Agregar acompañante posterior al Check-in en estadía activa).
+   * Qué prueba:
+   * - Que en la Hab. 401 (Matrimonial, actualmente con 1/2 ocupantes), se pueda agregar un acompañante tardío vía POST /api/stays/:id/guests (2/2).
+   * - Que se registre la acción AGREGAR_HUESPED en la bitácora de auditoría.
+   * - Que intentar agregar una 3ra persona supere el aforo y sea bloqueado con HTTP 400 (CAPACITY_MISMATCH).
+   */
+  it('CP-33: Permite agregar acompañante posterior al Check-in hasta el tope de capacidad y audita AGREGAR_HUESPED', async () => {
+    const roomsRes = await api('/api/rooms', { token: recepToken });
+    const room401 = roomsRes.data.rooms.find((r) => r.room_number === '401'); // Matrimonial (1/2)
+    const stayId = room401.active_stay.id;
+
+    // Agregar 2do huésped (acompañante tardío) -> 201 (2/2)
+    const added = await api(`/api/stays/${stayId}/guests`, {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        dni: '75556666',
+        first_name: 'Camila',
+        last_name: 'Rojas Vela',
+        birth_date: '1997-04-12',
+      },
+    });
+    assert.equal(added.status, 201);
+    assert.equal(added.data.stay.guests.length, 2);
+
+    // Intentar agregar 3ro -> 400 CAPACITY_MISMATCH
+    const overflow = await api(`/api/stays/${stayId}/guests`, {
+      method: 'POST',
+      token: recepToken,
+      body: {
+        dni: '76667777',
+        first_name: 'Extra',
+        last_name: 'Excedido',
+        birth_date: '1995-02-10',
+      },
+    });
+    assert.equal(overflow.status, 400);
+    assert.equal(overflow.data.code, 'CAPACITY_MISMATCH');
+
+    const auditAdd = await api('/api/audit?action=AGREGAR_HUESPED&room_number=401', { token: adminToken });
+    assert.equal(auditAdd.status, 200);
+    assert.equal(auditAdd.data.logs.length, 1);
+  });
 });

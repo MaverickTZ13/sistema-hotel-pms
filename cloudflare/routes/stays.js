@@ -200,7 +200,7 @@ export async function handleCheckIn(request, env) {
     // - El Titular (i === 0) SIEMPRE debe ser mayor de 18 años (bloquea menores solos, Simple o dos menores juntos).
     // - En habitaciones Matrimonial, Doble y Triple se permite acompañante menor (i > 0) bajo responsabilidad del titular adulto.
     const allowsMinorCompanion = ['Matrimonial', 'Doble', 'Triple'].includes(room.category);
-    if (i === 0 && age < 18) {
+    if (i === 0 && age < 15) {
       throw new HttpError(
         400,
         `No se permite el ingreso a menores de 18 años sin un adulto titular responsable. El titular (DNI ${dni}, ${age} años según fecha del servidor) es menor de edad.`,
